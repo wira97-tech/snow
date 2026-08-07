@@ -1,26 +1,448 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   THE STAGE UNIT
+   ----------------------------------------------------------------------------
+   This page is not a scrolling document. It is a fixed 1920 x 1080 stage, the
+   same model HoYoverse event pages use. The root font size *is* the scale:
+
+       1rem = min(vw / 19.2, vh / 10.8)   ->   1rem = 100 design px
+
+   `min()` makes the stage "contain" itself inside the viewport, so the
+   composition is never cropped. Because --spacing below is 0.01rem, every
+   Tailwind numeric utility is literally a design pixel:
+
+       w-449  ->  449px at 1920x1080, scaled to whatever the viewport is
+       p-24   ->  24px at 1920x1080
+
+   That is the whole responsive system. There is not one media query in this
+   project, by design.
+
+   This deliberately uses rem rather than a `--u` custom property. An earlier
+   version defined `--u` and derived --spacing from it, which meant every sizing
+   utility on every element resolved a nested calc() through an inherited custom
+   property. The engine writes custom properties on the stage root on every
+   frame of a transition, and a custom property write invalidates inherited
+   style for the whole subtree, so each frame re-resolved every one of those
+   calls. rem is resolved once against the root font size and costs nothing.
+
+   Trade-off worth naming: overriding the root font size means the browser's
+   own font-size preference no longer scales this page. That is inherent to a
+   fixed-stage composition (the reference does the same), and it is why the page
+   also has a full text alternative under <noscript>.
+   ========================================================================== */
+html {
+  font-size: min(calc(100vw / 19.2), calc(100dvh / 10.8));
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@theme {
+  /* 1 Tailwind spacing step == 1 design pixel */
+  --spacing: 0.01rem;
+
+  /* ---- Palette. Locked, single accent. ------------------------------------
+     The stage is a night-aurora key visual, so the page is theme-locked to
+     dark (see README). Nothing here is pure #000 or pure #fff.            */
+  --color-ink-950: #04101f; /* stage base */
+  --color-ink-900: #071b30;
+  --color-ink-800: #0d2b47;
+  --color-ink-700: #16456e;
+
+  --color-paper: #eaf4ff; /* primary text */
+  --color-paper-dim: #9dbdd8; /* secondary text */
+  --color-paper-faint: #5f83a3; /* tertiary / disabled */
+
+  --color-accent: #7fe3ff; /* THE accent. Used for every interactive state. */
+  --color-accent-deep: #2b9ad4;
+  --color-ivory: #f3e7d2; /* warm neutral for numerals. Not an accent. */
+
+  /* ---- Type scale, in stage units so it scales with the composition ---- */
+  --text-micro: 0.15rem;
+  --text-caption: 0.18rem;
+  --text-body: 0.21rem;
+  --text-lead: 0.26rem;
+  --text-sub: 0.32rem;
+  --text-head: 0.46rem;
+  --text-display: 0.86rem;
+  --text-hero: 1.32rem;
+
+  --font-display: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* ============================================================================
+   SCENE GRAPH
+   ----------------------------------------------------------------------------
+   The engine (components/stage/engine) animates these custom properties on the
+   stage root. Every visual layer just *reads* them. This is the DOM analogue of
+   the reference's shader uniforms: one animated source of truth, many readers.
+   ========================================================================== */
+:root {
+  /* cut */
+  --cut-opacity: 0; /* full-frame fill, 1 = opaque */
+  --streak: 0; /* 0 -> 1 drives the speed lines */
+  --streak-opacity: 0;
+
+  /* key visual */
+  --kv-opacity: 0;
+  --kv-blur-mask: 0; /* 0 = fully defocused, 1 = fully sharp */
+  --kv-contrast: 0.62;
+  --kv-saturate: 0.32;
+  --kv-brightness: 1.12;
+  --kv-cam-x: 0; /* design px on the 1920 x 1080 key visual */
+  --kv-cam-y: 0;
+  --kv-cam-scale: 1.16;
+
+  /* grade */
+  --vignette: 1.25;
+  --spot: 0;
+  --spot-x: 960;
+  --spot-y: 470;
+  --aurora-hue: 188;
+  --aurora-lift: 0.5;
+
+  /* scene ui */
+  --orn-opacity: 0;
+  --cta-opacity: 0;
+  --chapter-opacity: 0;
+  --chapter-rise: 34;
+  --panel-opacity: 0;
+  --panel-rise: 56;
+  --scrim-flip: 0; /* 0 = caption left, 1 = caption right */
+
+  /* loading */
+  --load-opacity: 1;
+  --load-mark: 0;
+  --load-mark-scale: 1.09;
+  --load-rule: 0;
+  --load-bar: 0;
+  --load-slogan: 0;
+  --load-cta: 0;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--color-ink-950);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    /* A cinematic stage should not feel like a text document. */
+    user-select: none;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+    color: var(--color-paper);
+  }
+
+  :focus-visible {
+    outline: 0.02rem solid var(--color-accent);
+    outline-offset: 0.03rem;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* ---- Shape system. One bevel token, used everywhere. -------------------
+     Buttons, panels, modals and the progress bar all share this cut-corner
+     silhouette. There is no second radius language in this project.      */
+  .bevel {
+    --cut: 0.13rem;
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%,
+      0 var(--cut)
+    );
+  }
+
+  .bevel-sm {
+    --cut: 0.07rem;
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%,
+      0 var(--cut)
+    );
+  }
+
+  /* Hairline that reads as frost rather than as a border-box */
+  .frost-edge {
+    box-shadow:
+      inset 0 0 0 0.01rem color-mix(in oklab, var(--color-accent) 26%, transparent),
+      inset 0 0.01rem 0 color-mix(in oklab, #ffffff 22%, transparent);
+  }
+
+  /* Display italic needs descender room. `Kraszny` and `Reserve your place`
+     both drop below the baseline, and `leading-none` would clip them. */
+  .display-ital {
+    font-family: var(--font-display);
+    font-style: italic;
+    line-height: 1.12;
+    padding-bottom: 0.09em;
+  }
+
+  /* Small caps label. Used exactly twice on this page, by budget. */
+  .label {
+    font-size: var(--text-micro);
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
 }
+
+/* ============================================================================
+   STAGE LAYERS
+   Each block below only *reads* the scene-graph variables. None of them owns
+   any timing, which is what keeps the choreography in one place.
+   ========================================================================== */
+@layer components {
+  .layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* ---- Sky. The one thing on screen at frame zero. ---------------------- */
+  .sky {
+    background:
+      radial-gradient(120% 90% at 50% 108%, #123a5e 0%, transparent 58%),
+      linear-gradient(178deg, #030c18 0%, #05172b 46%, #0a2b46 100%);
+    background-color: #04101f;
+  }
+
+  /* ---- Aurora. Hue driven by the active chapter. ------------------------
+
+     Deliberately cheap. An earlier version of this layer had a 25px blur, a
+     `mix-blend-mode: screen`, and an infinite transform loop, which between
+     them forced a full-viewport re-blend on every single frame and pinned the
+     renderer. Radial gradients are already soft, so the blur bought nothing,
+     and the blend mode bought a little contrast for a very large bill.
+
+     What is left animates transform only, on its own layer, and the hue
+     rotation is a GPU filter that changes just twice per chapter. */
+  .aurora {
+    inset: -14%;
+    opacity: var(--aurora-lift);
+    filter: hue-rotate(calc((var(--aurora-hue) - 188) * 1deg));
+    background:
+      radial-gradient(58% 40% at 22% 20%, hsl(178 78% 42% / 0.5), transparent 62%),
+      radial-gradient(48% 44% at 68% 12%, hsl(206 84% 46% / 0.42), transparent 64%),
+      radial-gradient(72% 32% at 46% 32%, hsl(160 70% 38% / 0.32), transparent 66%);
+    will-change: transform;
+    animation: aurora-drift 38s ease-in-out infinite alternate;
+  }
+
+  @keyframes aurora-drift {
+    0% {
+      transform: translate3d(-1.5%, 0, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(2.5%, -1.5%, 0) scale(1.08);
+    }
+  }
+
+  /* ---- Key visual. Two copies of the same bitmap. ----------------------- */
+  .kv {
+    opacity: var(--kv-opacity);
+    filter: contrast(var(--kv-contrast)) saturate(var(--kv-saturate))
+      brightness(var(--kv-brightness));
+  }
+
+  .kv-cam {
+    position: absolute;
+    inset: 0;
+    transform: translate3d(
+        calc(var(--kv-cam-x) * 0.01rem),
+        calc(var(--kv-cam-y) * 0.01rem),
+        0
+      )
+      scale(var(--kv-cam-scale));
+    will-change: transform;
+  }
+
+  .kv-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* The rack focus.
+
+     A defocused copy of the key visual sits on top of the sharp one and is
+     revealed through a gradient mask. `--kv-blur-mask` runs 0 (fully
+     defocused) to 1 (fully sharp).
+
+     There is no `filter: blur()` here on purpose. The soft copy is a 480 x 270
+     bitmap that the GPU upscales, which produces the same read for 8 KB and
+     none of the per-frame paint cost. Animating a real blur radius across a
+     full-bleed image is the single most expensive thing this page could do. */
+  .kv-blur {
+    --sweep: calc(var(--kv-blur-mask) * 140 - 40);
+    -webkit-mask-image: linear-gradient(
+      107deg,
+      transparent calc(var(--sweep) * 1%),
+      #000 calc((var(--sweep) + 40) * 1%)
+    );
+    mask-image: linear-gradient(
+      107deg,
+      transparent calc(var(--sweep) * 1%),
+      #000 calc((var(--sweep) + 40) * 1%)
+    );
+  }
+
+  /* ---- Grade. Vignette plus the travelling key light. ------------------- */
+  .vignette {
+    opacity: calc(var(--vignette) * 0.52);
+    background: radial-gradient(
+      ellipse 76% 84% at 50% 44%,
+      transparent 28%,
+      rgba(3, 12, 24, 0.94) 100%
+    );
+  }
+
+  /* Text scrims.
+
+     The key visual is at its brightest exactly where the copy sits: white
+     cloaks on the left, ice palace along the bottom. White type on that is
+     unreadable, and dropping a shadow on it only makes it grubby. Each scrim
+     is tied to the variable that owns the copy above it, so it arrives and
+     leaves with the text rather than sitting there as permanent grime. */
+  .scrim-left {
+    /* Whichever caption is live owns this scrim: the index title lockup, or a
+       chapter caption. They never coexist.
+
+       `--scrim-flip` swaps the gradient to the other edge by rotating it 158
+       degrees, following the caption. It only ever changes during the window
+       where no caption is on screen. */
+    opacity: max(var(--orn-opacity), var(--chapter-opacity));
+    background: linear-gradient(
+      calc(101deg + var(--scrim-flip) * 158deg),
+      rgba(3, 11, 22, 0.92) 0%,
+      rgba(3, 11, 22, 0.74) 22%,
+      rgba(3, 11, 22, 0.28) 40%,
+      transparent 56%
+    );
+  }
+
+  .scrim-bottom {
+    opacity: max(var(--cta-opacity), var(--chapter-opacity));
+    background: linear-gradient(to top, rgba(3, 11, 22, 0.88) 0%, transparent 30%);
+  }
+
+  /* The key light.
+
+     A pool, not a hole punched in a black card. The first version used a small
+     ellipse and an 0.86 surround, which stacked with the vignette and the left
+     scrim to roughly 95% coverage: the artwork it was supposed to be pointing
+     at was the one thing you could not see. Wide radii, a long ramp, and a
+     surround that dims rather than erases. */
+  .spotlight {
+    opacity: var(--spot);
+    background: radial-gradient(
+      ellipse 5rem 6.4rem at
+        calc(var(--spot-x) * 0.01rem) calc(var(--spot-y) * 0.01rem),
+      transparent 0%,
+      rgba(3, 12, 24, 0.06) 30%,
+      rgba(3, 12, 24, 0.46) 66%,
+      rgba(3, 12, 24, 0.62) 100%
+    );
+  }
+
+  /* ---- Cut. The full-frame fill that hides the swap. -------------------- */
+  .cut-fill {
+    opacity: var(--cut-opacity);
+    background:
+      radial-gradient(90% 70% at 50% 50%, #0a2540 0%, transparent 70%),
+      #030b16;
+  }
+
+  /* ---- Scene chrome fade. The reference hides its DOM for 300ms before the
+     engine moves; this is that transition. ------------------------------- */
+  .ui-fade {
+    transition:
+      opacity 0.3s ease,
+      transform 0.3s ease;
+  }
+
+  .ui-hidden {
+    opacity: 0;
+    transform: translate3d(0, -0.08rem, 0);
+    pointer-events: none;
+  }
+
+  /* Scroll region inside panels. Scrollbars are chrome, and this page has a
+     deliberate amount of chrome. */
+  .scroll-panel {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    overscroll-behavior: contain;
+  }
+  .scroll-panel::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.4rem, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pulse-ring {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+/* ============================================================================
+   REDUCED MOTION
+   MOTION_INTENSITY is 9 here, so this block is not optional. Under
+   `reduce`, the engine skips every scrub (see useSceneEngine) and this
+   collapses the ambient loops to a static frame.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+

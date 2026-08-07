@@ -1,0 +1,474 @@
+"use client";
+
+import { gsap } from "gsap";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Backdrop, Grade, KeyVisual } from "./layers/Backdrop";
+import { CutLayer } from "./layers/CutLayer";
+import { Snowfall } from "./layers/Snowfall";
+import { ChapterScene } from "./scenes/ChapterScene";
+import { IndexScene } from "./scenes/IndexScene";
+import { LoadingScene } from "./scenes/LoadingScene";
+import { ReserveScene } from "./scenes/ReserveScene";
+import {
+  CUT_RANGES,
+  INDEX_RANGES,
+  LOADING_RANGES,
+  RESERVE_RANGES,
+} from "./engine/clips";
+import { audio } from "./engine/audio";
+import { usePrefersReducedMotion, useEngine } from "./engine/useEngine";
+import { Modal } from "@/components/ui/Modal";
+import { TopBar, LegalFooter } from "@/components/ui/Chrome";
+import {
+  CHAPTERS,
+  EVENT,
+  INDEX_COPY,
+  NEUTRAL_FRAMING,
+  RESERVE_COPY,
+  RULES,
+} from "@/lib/content";
+import { Z } from "@/lib/layers";
+import { pickKeyVisual, runPreload } from "@/lib/preload";
+
+type SceneName = "loading" | "index" | "chapter" | "reserve";
+
+const UI_FADE_MS = 300; // must match .ui-fade in globals.css
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const nextPaint = () =>
+  new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+export default function Stage() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reduced = usePrefersReducedMotion();
+  const engine = useEngine(rootRef, reduced);
+
+  const [scene, setScene] = useState<SceneName>("loading");
+  const [chapterIdx, setChapterIdx] = useState(0);
+  const [keyVisual, setKeyVisual] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [reserved, setReserved] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [hideUi, setHideUi] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
+  const [cutActive, setCutActive] = useState(false);
+
+  /* One transition at a time. The reference throws outright if a second
+     transition is requested mid-flight; swallowing it is friendlier and just as
+     effective at stopping a double click from desynchronising the stage. */
+  const busy = useRef(false);
+  const [busyState, setBusyState] = useState(false);
+
+  const guard = useCallback(async (run: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setBusyState(true);
+    try {
+      await run();
+    } finally {
+      busy.current = false;
+      setBusyState(false);
+    }
+  }, []);
+
+  /* The streak canvas only exists while a cut is running. Its loop reads a
+     custom property off the root every frame, which is fine for a second and
+     unaffordable as a permanent fixture. */
+  const playCut = useCallback(async () => {
+    setCutActive(true);
+    await nextPaint();
+    await engine.play("cut", CUT_RANGES.in);
+    setCutActive(false);
+  }, [engine]);
+
+  /* ---------------------------------------------------------------------
+     Debug hook, behind the `#debug` hash.
+
+     A scrubbed clip is only observable while it is playing, which makes any
+     single beat awkward to inspect: you cannot pause the browser on frame 92
+     of a four second shot. This exposes the seek, so any frame of any clip can
+     be parked and looked at. The reference ships the same idea as
+     `window.isDebug`.
+
+         __stage.scene('chapter'); __stage.chapter(3)
+         __stage.seek('index', 92)
+     ------------------------------------------------------------------- */
+  useEffect(() => {
+    const hash = window.location.hash;
+
+    /* `#at=index`, `#at=chapter3`, `#at=reserve`, `#at=rules`.
+
+       Jumps straight to a settled scene with no transition, which is how you
+       review a composition without sitting through four seconds of camera work
+       every time. Nothing here is reachable by normal navigation. */
+    const at = hash.startsWith("#at=") ? hash.slice(4) : null;
+    if (at) {
+      /* eslint-disable react-hooks/set-state-in-effect -- The rule guards
+         against cascading renders. This is a one-shot jump on mount for a QA
+         affordance that is not reachable by normal navigation, and it has to
+         run after mount because the alternative, reading the hash during
+         render, desynchronises the server and client trees. */
+      setHideUi(false);
+
+      /* Written out rather than parked off another clip. An earlier version
+         seeked the index timeline to borrow its settled key-visual state, which
+         raced with the timelines being built and intermittently left the stage
+         with a correct camera over an invisible key visual. A jump target
+         should state what it wants. */
+      const settledKeyVisual = {
+        "--cut-opacity": 0,
+        "--kv-opacity": 1,
+        "--kv-contrast": 1,
+        "--kv-saturate": 1,
+        "--kv-brightness": 1,
+        "--kv-blur-mask": 1,
+        "--vignette": 0.88,
+        "--aurora-lift": 0.62,
+      };
+
+      if (at === "index") {
+        setScene("index");
+        engine.set({
+          ...settledKeyVisual,
+          "--kv-cam-x": 0,
+          "--kv-cam-y": 0,
+          "--kv-cam-scale": 1,
+          "--spot": 0,
+          "--orn-opacity": 1,
+          "--cta-opacity": 1,
+        });
+      } else if (at.startsWith("chapter")) {
+        const n = Math.max(1, Math.min(CHAPTERS.length, Number(at.slice(7)) || 1));
+        const f = CHAPTERS[n - 1].framing;
+        setChapterIdx(n - 1);
+        setScene("chapter");
+        engine.set({
+          ...settledKeyVisual,
+          "--kv-cam-x": f.x,
+          "--kv-cam-y": f.y,
+          "--kv-cam-scale": f.scale,
+          "--spot-x": f.spotX,
+          "--spot-y": f.spotY,
+          "--aurora-hue": f.hue,
+          "--scrim-flip": f.flip,
+          "--spot": 1,
+          "--chapter-opacity": 1,
+          "--chapter-rise": 0,
+          "--orn-opacity": 0,
+          "--cta-opacity": 0,
+        });
+      } else if (at === "reserve" || at === "rules") {
+        setScene("reserve");
+        engine.set({
+          ...settledKeyVisual,
+          "--kv-blur-mask": 0.24,
+          "--kv-cam-scale": 1.02,
+          "--spot": 0,
+          "--orn-opacity": 0,
+          "--cta-opacity": 0,
+          "--panel-opacity": 1,
+          "--panel-rise": 0,
+        });
+        if (at === "rules") setRulesOpen(true);
+      }
+      /* eslint-enable react-hooks/set-state-in-effect */
+      return;
+    }
+
+    if (hash !== "#debug") return;
+
+    const api = {
+      seek: (clip: Parameters<typeof engine.seek>[0], frame: number) =>
+        engine.seek(clip, frame),
+      set: engine.set,
+      scene: (name: SceneName) => setScene(name),
+      chapter: (n: number) => setChapterIdx(Math.max(0, Math.min(CHAPTERS.length - 1, n - 1))),
+      ui: (visible: boolean) => setHideUi(!visible),
+      framings: CHAPTERS.map((c) => c.framing),
+    };
+    (window as unknown as { __stage?: typeof api }).__stage = api;
+
+    return () => {
+      delete (window as unknown as { __stage?: typeof api }).__stage;
+    };
+  }, [engine]);
+
+  /* ---------------------------------------------------------------------
+     Preload. Real bytes, smoothed on the way to the real number so the bar
+     glides instead of stepping. The displayed value never leads the truth.
+     ------------------------------------------------------------------- */
+  useEffect(() => {
+    let cancelled = false;
+    const shown = { value: 0 };
+
+    (async () => {
+      const url = await pickKeyVisual();
+      if (cancelled) return;
+      setKeyVisual(url);
+
+      await runPreload(url, (ratio) => {
+        if (cancelled) return;
+        gsap.to(shown, {
+          value: ratio,
+          duration: 0.55,
+          ease: "power2.out",
+          overwrite: true,
+          onUpdate: () => setProgress(shown.value),
+        });
+      });
+
+      /* `ready` means the bar has visibly arrived at 100, not that the bytes
+         have. Firing the slogan beat off the raw completion would swap the
+         copy while the number was still counting up. */
+      if (cancelled) return;
+      gsap.to(shown, {
+        value: 1,
+        duration: 0.4,
+        ease: "power2.out",
+        overwrite: true,
+        onUpdate: () => setProgress(shown.value),
+        onComplete: () => {
+          if (!cancelled) setReady(true);
+        },
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      gsap.killTweensOf(shown);
+    };
+  }, []);
+
+  /* Opening beat: wordmark, rule, bar. Runs as soon as the stage exists. */
+  useEffect(() => {
+    void engine.play("loading", LOADING_RANGES.in);
+  }, [engine]);
+
+  /* Preload finished: the bar retires and the slogan takes its place. */
+  useEffect(() => {
+    if (!ready) return;
+    void engine.play("loading", LOADING_RANGES.banner);
+  }, [ready, engine]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  /* ---------------------------------------------------------------------
+     Transitions.
+
+     Every one of these follows the same three beats the reference uses:
+     hide the DOM chrome, wait out its CSS fade, then move the stage. HTML
+     does not travel with a camera, so it has to be gone before the camera
+     starts.
+     ------------------------------------------------------------------- */
+
+  const enterHall = () =>
+    guard(async () => {
+      if (!consent) {
+        setToast(INDEX_COPY.consentWarning);
+        return;
+      }
+      await engine.play("loading", LOADING_RANGES.out);
+      await playCut();
+
+      setScene("index");
+      await nextPaint();
+
+      await engine.play("index", INDEX_RANGES.in);
+      setHideUi(false);
+    });
+
+  const beginAudience = () =>
+    guard(async () => {
+      setHideUi(true);
+      await wait(UI_FADE_MS);
+      await engine.play("index", INDEX_RANGES.out);
+      await playCut();
+
+      setChapterIdx(0);
+      setScene("chapter");
+      await nextPaint();
+
+      await engine.playChapter(NEUTRAL_FRAMING, CHAPTERS[0].framing, "enter");
+      setHideUi(false);
+    });
+
+  const advanceChapter = () =>
+    guard(async () => {
+      const from = CHAPTERS[chapterIdx];
+
+      if (chapterIdx >= CHAPTERS.length - 1) {
+        await closeAudience();
+        return;
+      }
+
+      const to = CHAPTERS[chapterIdx + 1];
+      /* The caption swaps at frame 26, while the light is still travelling and
+         the frame is at its softest. Nothing is visible to swap. */
+      const swap = setTimeout(() => setChapterIdx((i) => i + 1), reduced ? 0 : 866);
+      try {
+        await engine.playChapter(from.framing, to.framing, "move");
+      } finally {
+        clearTimeout(swap);
+        setChapterIdx(chapterIdx + 1);
+      }
+    });
+
+  const closeAudience = async () => {
+    setHideUi(true);
+    await wait(UI_FADE_MS);
+    await playCut();
+
+    setScene("reserve");
+    engine.set({ "--spot": 0, "--chapter-opacity": 0 });
+    await nextPaint();
+
+    await engine.play("reserve", RESERVE_RANGES.in);
+    setHideUi(false);
+  };
+
+  const skipAudience = () => guard(closeAudience);
+
+  const toReserve = () =>
+    guard(async () => {
+      setHideUi(true);
+      await wait(UI_FADE_MS);
+      await engine.play("index", INDEX_RANGES.out);
+      await playCut();
+
+      setScene("reserve");
+      engine.set({ "--spot": 0 });
+      await nextPaint();
+
+      await engine.play("reserve", RESERVE_RANGES.in);
+      setHideUi(false);
+    });
+
+  const backToHall = () =>
+    guard(async () => {
+      setHideUi(true);
+      await wait(UI_FADE_MS);
+
+      if (scene === "reserve") await engine.play("reserve", RESERVE_RANGES.out);
+      await playCut();
+
+      setScene("index");
+      engine.set({ "--spot": 0, "--kv-cam-x": 0, "--kv-cam-y": 0, "--aurora-hue": 188 });
+      await nextPaint();
+
+      await engine.play("index", INDEX_RANGES.in);
+      setHideUi(false);
+    });
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    audio.setEnabled(next);
+    if (next) audio.play("page");
+  };
+
+  const share = async () => {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: EVENT.seoTitle, text: EVENT.seoDescription, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setToast("Invite link copied.");
+    } catch {
+      setToast("Could not open the share sheet. Copy the address bar instead.");
+    }
+  };
+
+  const reserve = () => {
+    setReserved(true);
+    audio.play("chime");
+    setToast(RESERVE_COPY.ctaDone);
+  };
+
+  return (
+    <div ref={rootRef} className="fixed inset-0 overflow-hidden bg-ink-950">
+      <Backdrop />
+      <KeyVisual src={keyVisual} softSrc="/kv/hero-soft.webp" alt="Six members of the Winter Court before the ice palace" />
+      <Grade />
+      <Snowfall active={scene !== "loading"} reduced={reduced} />
+
+      {scene === "loading" ? (
+        <LoadingScene
+          progress={progress}
+          complete={ready}
+          consent={consent}
+          onConsent={() => setConsent((c) => !c)}
+          onEnter={enterHall}
+        />
+      ) : null}
+
+      {scene === "index" ? <IndexScene onBegin={beginAudience} onReserve={toReserve} /> : null}
+
+      {scene === "chapter" ? (
+        <ChapterScene
+          chapter={CHAPTERS[chapterIdx]}
+          onAdvance={advanceChapter}
+          onSkip={skipAudience}
+          busy={busyState}
+        />
+      ) : null}
+
+      {scene === "reserve" ? (
+        <ReserveScene
+          keyVisual={keyVisual}
+          reserved={reserved}
+          onReserve={reserve}
+          onShare={share}
+        />
+      ) : null}
+
+      <TopBar
+        hidden={hideUi}
+        soundOn={soundOn}
+        canGoBack={scene === "chapter" || scene === "reserve"}
+        onSound={toggleSound}
+        onRules={() => setRulesOpen(true)}
+        onShare={share}
+        onBack={backToHall}
+      />
+      <LegalFooter hidden={hideUi} />
+
+      <CutLayer active={cutActive} reduced={reduced} />
+
+      <Modal open={rulesOpen} title={RULES.title} onClose={() => setRulesOpen(false)}>
+        <div className="flex flex-col gap-32">
+          {RULES.body.map((block) => (
+            <section key={block.heading}>
+              <h3 className="text-lead text-accent">{block.heading}</h3>
+              <ul className="mt-12 flex flex-col gap-8">
+                {block.lines.map((line) => (
+                  <li key={line} className="text-body leading-relaxed text-paper-dim">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Modal>
+
+      {toast ? (
+        <div
+          role="status"
+          className="bevel-sm absolute bottom-96 left-1/2 -translate-x-1/2 bg-ink-900/95 px-32 py-16 text-body text-paper frost-edge motion-safe:animate-[panel-in_320ms_cubic-bezier(0.3,0,0.2,1)]"
+          style={{ zIndex: Z.toast }}
+        >
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}
