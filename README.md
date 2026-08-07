@@ -64,7 +64,7 @@ segments; a segment is two keyframes and an easing curve.
 
 ```ts
 {
-  target: ".kv-soft-a",
+  target: ".kv-soft",
   prop: "opacity",
   at: 20,
   segments: [
@@ -113,9 +113,7 @@ frame   0    20   40   60   80   100  120
 cut holds ████
 cut clears    ██████████
 key visual     ██████
-grade resolve     ██████████████
-focus sweep A       ██████████
-focus sweep B             ██████████
+focus + grade     ████████████████
 ornaments              ███████████████
 button                            ██████
 ```
@@ -179,7 +177,8 @@ the old caption has gone and the new one has not arrived. The swap is never seen
 **Scrims are tied to the copy they serve.** The artwork is brightest exactly
 where the type sits. Each scrim is faded by the same track as the text above it,
 so it arrives and leaves with the copy instead of sitting there as permanent
-grime. There are two of them, one per edge, crossfaded rather than rotated.
+grime. One plate whose gradient angle flips edges while it sits at zero opacity,
+so the repaint is never seen and never competes with a transition.
 
 **The chrome hides before the camera moves.** Every transition is: hide the DOM
 chrome, wait out its 300ms CSS fade, then move the stage. HTML does not travel
