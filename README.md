@@ -129,32 +129,42 @@ scene swaps, so the composition underneath is exchanged behind a solid frame and
 the key visual is only ever seen emerging from it. Reveal the artwork any earlier
 and the click stops feeling like it caused anything.
 
-### 5. Everything that moves is a plate
+### 5. The rack focus and the grade are one bitmap
 
 `components/stage/layers/Backdrop.tsx`
 
-The key visual is four copies of the same artwork, stacked, and the only thing
-that ever animates is their opacity:
+The key visual is two copies of the same artwork:
 
-| plate | what it is | what it does |
-|---|---|---|
-| `kv-graded` | sharp, **static** grade filter | always on, the floor |
-| `kv-plain` | sharp, no filter | fades in, so the grade resolves |
-| `kv-soft-a` | pre-blurred, **static** mask, left | fades out first |
-| `kv-soft-b` | pre-blurred, **static** mask, right | fades out second |
+| plate | what it is |
+|---|---|
+| `kv-sharp` | full resolution, untouched |
+| `kv-soft` | 480 x 270, pre-blurred **and pre-graded**, 6 KB |
 
-The obvious way to write this is one plate with `filter` and `mask-image`
-animated, which is what the first version did. It re-rasterised two million
-pixels on every frame of a four second shot and stuttered on anything without a
-generous GPU. Both effects are now produced by crossfading finished rasters, and
-retiring the two masked halves on a stagger sweeps focus across the frame using
-nothing but opacity.
+The grade is baked into the soft plate's pixels at build time, using the exact
+transfer functions CSS would apply:
 
-The soft plates are a 480 x 270 bitmap the GPU upscales. There is no
-`filter: blur()` anywhere in this project.
+```js
+const c = 0.62;                                  // contrast(0.62)
+sharp(src).resize(480, 270)
+  .linear(c, 127.5 * (1 - c))
+  .modulate({ saturation: 0.32, brightness: 1.12 })
+  .blur(2)
+```
 
-The same rule applies to the key light: an oversized plate with a soft hole in
-it, moved by `transform`, rather than a radial gradient whose position animates.
+So fading one plate out resolves the defocus **and** the colour grade in a single
+opacity tween, which is what the reference spends a blur uniform and a `colorCSB`
+uniform on. There is no `filter` and no `mask-image` on the key visual at all.
+
+This took three tries and the middle one is the instructive failure. Version one
+animated `filter` and `mask-image` directly, which re-rasterised two million
+pixels per frame. Version two fixed that with four plates carrying static filters
+and static masks, which composited beautifully and then ran the GPU out of
+texture memory: filters and masks each force their own render surface, and a page
+holding a dozen full-screen surfaces stops being a compositing problem and starts
+being a memory one. On a weaker machine Chrome gives up and falls back to
+software, and the page goes **unresponsive**.
+
+Fast is not the same as cheap. Version three is both.
 
 ---
 
@@ -220,27 +230,44 @@ parking another clip to borrow it.
 
 ## Performance
 
-The whole page is a rule: **every raster is produced once.** Filters, masks and
-gradients are static; the engine only ever changes `opacity` and `transform`.
+Two rules, and they pull in different directions:
 
-Things that are deliberately *not* here, each of which was in an earlier version
-and each of which cost real frames:
+1. **Every raster is produced once.** The engine only changes `opacity` and
+   `transform`, so nothing repaints during a transition.
+2. **Full-screen render surfaces are the budget.** Each `filter`, `mask-image`,
+   `backdrop-filter` and `will-change` forces one, and they are resident for the
+   whole session. Rule 1 is easy to satisfy by spending them; that is a trap.
 
-- an animated `filter` on a full-bleed image (grade)
-- an animated `mask-image` on a full-bleed image (focus)
-- an animated radial-gradient position (key light)
-- a rotating gradient angle (scrim)
-- `mix-blend-mode` plus a 25px blur on an infinitely animating layer (aurora)
+Current count, measured live across all four scenes:
+
+| | filters | masks | `will-change` | worst frame |
+|---|---|---|---|---|
+| v1, animated filter + mask | 5 | 2 | 3 | jank, then unresponsive |
+| v2, static filters + masks | 5 | 2 | 3 | 150ms |
+| v3, baked bitmap | **1** | **0** | **0** | **16.9ms** |
+
+The single remaining filter is `hue-rotate` on the aurora, which is a colour
+matrix on the GPU and changes twice per chapter.
+
+Deliberately *not* here, each having been in an earlier version:
+
+- an animated `filter` or `mask-image` on a full-bleed image
+- an oversized plate moved by `transform` to avoid a gradient repaint (it avoids
+  the repaint by holding a 3200 x 1900 texture for the session, which is worse)
+- a rotating gradient angle on a visible element
+- `mix-blend-mode` plus a 25px blur on an infinitely animating layer
 - six `backdrop-filter` elements in permanently mounted chrome
 - ~25 animated CSS custom properties on the stage root, which invalidate
-  inherited style for the entire subtree on every frame
-- a `getComputedStyle` read on the root in a permanent `requestAnimationFrame`
-  loop (the streak canvas now reads a property off itself, and only while a cut
-  is actually running)
+  inherited style for the entire subtree every frame
+- a `getComputedStyle` read on the root inside a permanent `requestAnimationFrame`
+  loop
 
 Measured over a full click-through of the loading exit, the cut and the four
-second index reveal: median frame 16.7ms, p99 16.8ms, one frame over 20ms out of
-554.
+second index reveal: 551 frames, median 16.7ms, **max 16.9ms, zero frames over
+20ms**. Across a longer run that also walks three chapters: 1930 frames, six over
+33ms, none over 100ms, zero long tasks.
+
+Re-measure with `scratchpad/diag.mjs` in the session notes, or any Chrome trace.
 
 ---
 

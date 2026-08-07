@@ -197,22 +197,22 @@ html {
   }
 
   /* ---- Aurora ----------------------------------------------------------
-     `--hue` is set on this element rather than on the root, so a chapter hue
+     `--hue` sits on this element rather than on the root, so a chapter hue
      change invalidates one node instead of the document. hue-rotate is a colour
-     matrix on the GPU and is genuinely cheap; the transform loop is composited.
-     An earlier version added a 25px blur and `mix-blend-mode: screen` on top of
-     that, which forced a full-viewport re-blend every frame. Radial gradients
-     are already soft. */
+     matrix on the GPU and is genuinely cheap.
+
+     No `will-change`. An animating transform gets promoted on its own, and
+     asking for a permanent layer on top of that just holds the texture
+     resident for the whole session. */
   .aurora {
     --hue: 188;
-    inset: -14%;
+    inset: -7%;
     opacity: 0.5;
     filter: hue-rotate(calc((var(--hue) - 188) * 1deg));
     background:
       radial-gradient(58% 40% at 22% 20%, hsl(178 78% 42% / 0.5), transparent 62%),
       radial-gradient(48% 44% at 68% 12%, hsl(206 84% 46% / 0.42), transparent 64%),
       radial-gradient(72% 32% at 46% 32%, hsl(160 70% 38% / 0.32), transparent 66%);
-    will-change: transform;
     animation: aurora-drift 38s ease-in-out infinite alternate;
   }
 
@@ -221,11 +221,21 @@ html {
       transform: translate3d(-1.5%, 0, 0) scale(1);
     }
     100% {
-      transform: translate3d(2.5%, -1.5%, 0) scale(1.08);
+      transform: translate3d(2.5%, -1.5%, 0) scale(1.06);
     }
   }
 
-  /* ---- Key visual. Four static plates, opacity is the only variable. ---- */
+  /* ---- Key visual. Two plates, opacity is the only variable. ------------
+
+     There is no filter and no mask anywhere in here. The soft plate is a
+     480 x 270 bitmap with the grade already baked into its pixels, so fading it
+     out resolves the defocus and the colour grade in one move.
+
+     This matters more than it looks. A filter or a mask forces its own render
+     surface, and full-screen surfaces are the currency a GPU runs out of. The
+     version before this one carried four plates, three filters and two masks
+     for a directional focus sweep, which is a lot of texture memory to spend on
+     a detail most people would not name. */
   .kv {
     opacity: 0;
   }
@@ -233,7 +243,6 @@ html {
   .kv-cam {
     position: absolute;
     inset: 0;
-    will-change: transform;
   }
 
   .kv-img {
@@ -242,37 +251,15 @@ html {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    backface-visibility: hidden;
-  }
-
-  /* The grade the reference animates as a `colorCSB` uniform. Static here: the
-     ungraded plate fades in over this one instead. */
-  .kv-graded,
-  .kv-soft {
-    filter: contrast(0.62) saturate(0.32) brightness(1.12);
-  }
-
-  .kv-plain {
-    opacity: 0;
-  }
-
-  /* The defocused plates. A 480 x 270 bitmap the GPU upscales, so there is no
-     blur filter to run. The two masks are complementary halves of a 107 degree
-     diagonal, and retiring them on a stagger sweeps focus across the frame
-     using nothing but opacity. */
-  .kv-soft-a {
-    -webkit-mask-image: linear-gradient(107deg, #000 0%, #000 38%, transparent 68%);
-    mask-image: linear-gradient(107deg, #000 0%, #000 38%, transparent 68%);
-  }
-
-  .kv-soft-b {
-    -webkit-mask-image: linear-gradient(107deg, transparent 32%, #000 62%, #000 100%);
-    mask-image: linear-gradient(107deg, transparent 32%, #000 62%, #000 100%);
   }
 
   /* ---- Grade ------------------------------------------------------------ */
+
+  /* Static. It used to animate from 0.9 to 0.63, a range nobody could see,
+     and a gradient that never changes paints into the layer above it instead
+     of asking for one of its own. */
   .vignette {
-    opacity: 0.9;
+    opacity: 0.66;
     background: radial-gradient(
       ellipse 76% 84% at 50% 44%,
       transparent 28%,
@@ -280,25 +267,20 @@ html {
     );
   }
 
-  /* The key light.
+  /* The key light. Viewport sized, positioned by two custom properties that
+     only move during a chapter transition. It repaints while it travels, which
+     is one gradient for two and a half seconds every sixth of the audience.
 
-     An oversized plate with a soft hole in the middle, centred on the stage and
-     moved by transform. Sized to cover the viewport for every framing the
-     chapters use, so translating it never exposes an edge. Animating the
-     position of a radial gradient repaints; translating a finished raster does
-     not. */
+     The alternative, an oversized plate moved by transform, avoids the repaint
+     but has to be twice the viewport in both directions to cover every framing.
+     At a 1900px window that is a 3200 x 1900 texture resident for the whole
+     session, which is the trade that broke this page in the first place. */
   .spotlight {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 36rem;
-    height: 21rem;
-    margin-left: -18rem;
-    margin-top: -10.5rem;
+    --sx: 960;
+    --sy: 470;
     opacity: 0;
-    will-change: transform;
     background: radial-gradient(
-      ellipse 5rem 6.4rem at 50% 50%,
+      ellipse 5rem 6.4rem at calc(var(--sx) * 0.01rem) calc(var(--sy) * 0.01rem),
       transparent 0%,
       rgba(3, 12, 24, 0.06) 30%,
       rgba(3, 12, 24, 0.46) 66%,
@@ -306,39 +288,28 @@ html {
     );
   }
 
-  /* Text scrims.
+  /* Text scrim.
 
      The artwork is brightest exactly where the copy sits: white cloaks on the
-     left, ice palace along the bottom. Two static plates rather than one with a
-     rotating gradient, so swapping sides is a crossfade instead of a repaint.
-     Each is tied to the copy it serves and leaves with it. */
-  .scrim-a,
-  .scrim-b,
+     left, ice palace along the bottom. One plate whose gradient flips edges via
+     `--flip`, which happens once per chapter while it is sitting at zero
+     opacity, so the repaint is never seen and never competes with a transition.
+     Tied to the copy it serves, so it arrives and leaves with the text rather
+     than sitting there as permanent grime. */
+  .scrim-side {
+    --flip: 0;
+    opacity: 0;
+    background: linear-gradient(
+      calc(101deg + var(--flip) * 158deg),
+      rgba(3, 11, 22, 0.92) 0%,
+      rgba(3, 11, 22, 0.74) 22%,
+      rgba(3, 11, 22, 0.28) 40%,
+      transparent 56%
+    );
+  }
+
   .scrim-bottom {
     opacity: 0;
-  }
-
-  .scrim-a {
-    background: linear-gradient(
-      101deg,
-      rgba(3, 11, 22, 0.92) 0%,
-      rgba(3, 11, 22, 0.74) 22%,
-      rgba(3, 11, 22, 0.28) 40%,
-      transparent 56%
-    );
-  }
-
-  .scrim-b {
-    background: linear-gradient(
-      259deg,
-      rgba(3, 11, 22, 0.92) 0%,
-      rgba(3, 11, 22, 0.74) 22%,
-      rgba(3, 11, 22, 0.28) 40%,
-      transparent 56%
-    );
-  }
-
-  .scrim-bottom {
     background: linear-gradient(to top, rgba(3, 11, 22, 0.88) 0%, transparent 30%);
   }
 

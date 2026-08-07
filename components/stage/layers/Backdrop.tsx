@@ -1,8 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- Both files are already encoded at
-   the size they are displayed at, the format is chosen at runtime by a
-   capability probe rather than at build time, and these layers need raw control
-   of their own filters and masks. Routing them through the optimiser would
-   re-encode finished assets and buy nothing. */
+   the size and with the grading they are displayed with, and the format is
+   chosen at runtime by a capability probe rather than at build time. Routing
+   them through the optimiser would re-encode finished assets and buy nothing. */
 import { Z } from "@/lib/layers";
 
 /**
@@ -20,40 +19,25 @@ export function Backdrop() {
   );
 }
 
-type ImgProps = { src: string; className: string; eager?: boolean };
-
-function Plate({ src, className, eager }: ImgProps) {
-  return (
-    <img
-      className={`kv-img ${className}`}
-      src={src}
-      alt=""
-      aria-hidden
-      decoding="async"
-      fetchPriority={eager ? "high" : "auto"}
-      draggable={false}
-    />
-  );
-}
-
 /**
- * Key visual.
+ * Key visual. Two plates, and the only thing that animates is opacity.
  *
- * Four plates of the same artwork, stacked, and the only thing that ever
- * animates is their opacity:
+ *   kv-soft    480 x 270, pre-blurred *and* pre-graded    fades out
+ *   kv-sharp   full resolution, untouched                 underneath
  *
- *   graded   sharp, static grade filter        always on, the floor
- *   plain    sharp, no filter                  fades in  -> grade resolves
- *   soft-a   pre-blurred, masked left          fades out -\ focus resolves
- *   soft-b   pre-blurred, masked right         fades out -/ left to right
+ * Crossfading these two delivers the defocus resolve and the colour grade
+ * resolve in a single opacity tween, which is what the reference does with a
+ * blur uniform and a `colorCSB` uniform.
  *
- * The obvious way to write this is one plate with `filter` and `mask-image`
- * animated. That version re-rasterised two million pixels on every frame of a
- * four second shot and stuttered on anything without a generous GPU. Every
- * raster here is produced once and then only composited.
+ * The version before this one used four plates: a statically graded copy, an
+ * ungraded copy, and two soft copies carrying complementary masks so the focus
+ * could sweep directionally. It was correct and it was too much. Filters and
+ * masks each force their own render surface, and a page holding a dozen
+ * full-screen surfaces stops being a compositing problem and starts being a
+ * GPU memory problem: on a weaker machine Chrome falls back to software and
+ * the page stops answering entirely.
  *
- * The soft plates are a 480 x 270 bitmap the GPU upscales. There is no
- * `filter: blur()` anywhere in this project.
+ * Two plates, no filter, no mask. The sweep is gone; the read is not.
  */
 export function KeyVisual({
   src,
@@ -70,7 +54,7 @@ export function KeyVisual({
     <div className="layer kv" style={{ zIndex: Z.keyVisual }}>
       <div className="kv-cam">
         <img
-          className="kv-img kv-graded"
+          className="kv-img kv-sharp"
           src={src}
           alt={alt}
           width={1920}
@@ -79,9 +63,16 @@ export function KeyVisual({
           fetchPriority="high"
           draggable={false}
         />
-        <Plate src={src} className="kv-plain" />
-        <Plate src={softSrc} className="kv-soft kv-soft-a" />
-        <Plate src={softSrc} className="kv-soft kv-soft-b" />
+        <img
+          className="kv-img kv-soft"
+          src={softSrc}
+          alt=""
+          width={480}
+          height={270}
+          aria-hidden
+          decoding="async"
+          draggable={false}
+        />
       </div>
     </div>
   );
@@ -90,17 +81,16 @@ export function KeyVisual({
 /**
  * Grade.
  *
- * The key light is an oversized plate with a hole in it, moved by transform.
- * Animating the position of a radial gradient repaints the layer; translating
- * one that is already rasterised does not.
+ * The vignette is static: it was animated across a range too small to notice,
+ * and a static gradient paints into the layer above it instead of demanding one
+ * of its own. Only the two scrims and the key light are driven.
  */
 export function Grade() {
   return (
     <div className="layer" style={{ zIndex: Z.grade }} aria-hidden>
-      <div className="spotlight" />
+      <div className="layer spotlight" />
       <div className="layer vignette" />
-      <div className="layer scrim-a" />
-      <div className="layer scrim-b" />
+      <div className="layer scrim-side" />
       <div className="layer scrim-bottom" />
     </div>
   );

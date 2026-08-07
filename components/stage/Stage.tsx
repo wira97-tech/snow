@@ -167,10 +167,7 @@ export default function Stage() {
     const settled: [string, string, string | number][] = [
       [".cut-fill", "opacity", 0],
       [".kv", "opacity", 1],
-      [".kv-plain", "opacity", 1],
-      [".kv-soft-a", "opacity", 0],
-      [".kv-soft-b", "opacity", 0],
-      [".vignette", "opacity", 0.63],
+      [".kv-soft", "opacity", 0],
       [".aurora", "opacity", 0.62],
     ];
 
@@ -183,7 +180,7 @@ export default function Stage() {
         [".spotlight", "opacity", 0],
         [".scene-orn", "opacity", 1],
         [".scene-cta", "opacity", 1],
-        [".scrim-a", "opacity", 1],
+        [".scrim-side", "opacity", 1],
         [".scrim-bottom", "opacity", 1],
       ]);
       return;
@@ -196,13 +193,14 @@ export default function Stage() {
         [".kv-cam", "x", `${f.x / 100}rem`],
         [".kv-cam", "y", `${f.y / 100}rem`],
         [".kv-cam", "scale", f.scale],
-        [".spotlight", "x", `${(f.spotX - 960) / 100}rem`],
-        [".spotlight", "y", `${(f.spotY - 540) / 100}rem`],
+        [".spotlight", "--sx", f.spotX],
+        [".spotlight", "--sy", f.spotY],
         [".spotlight", "opacity", 1],
         [".aurora", "--hue", f.hue],
         [".chapter-copy", "opacity", 1],
         [".chapter-copy", "y", 0],
-        [f.flip ? ".scrim-b" : ".scrim-a", "opacity", 1],
+        [".scrim-side", "--flip", f.flip],
+        [".scrim-side", "opacity", 1],
       ]);
       return;
     }
@@ -210,8 +208,7 @@ export default function Stage() {
     engine.set([
       ...settled,
       [".kv-cam", "scale", 1.02],
-      [".kv-soft-a", "opacity", 0.76],
-      [".kv-soft-b", "opacity", 0.76],
+      [".kv-soft", "opacity", 0.76],
       [".spotlight", "opacity", 0],
       [".panel", "opacity", 1],
       [".panel", "y", 0],
@@ -386,8 +383,7 @@ export default function Stage() {
         [".kv-cam", "x", 0],
         [".kv-cam", "y", 0],
         [".aurora", "--hue", 188],
-        [".scrim-a", "opacity", 0],
-        [".scrim-b", "opacity", 0],
+        [".scrim-side", "opacity", 0],
       ]);
       await nextPaint();
 

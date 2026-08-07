@@ -85,22 +85,15 @@ export const LOADING_RANGES = {
        cut holds ████████
        cut clears        ██████████
        key visual         ████████
-       grade resolve         ██████████████
-       focus sweep A           ██████████
-       focus sweep B                 ██████████
+       focus + grade         ████████████████
        ornaments                   ███████████████
        button                                    ██████
 
    Nothing waits for the thing before it to finish. That is the entire trick.
 
-   Two of these deserve a note, because they are the reason this plays at 60fps
-   rather than at 25:
-
-   The grade is not an animated `filter`. It is a second copy of the key visual
-   carrying a *static* filter, with the ungraded copy fading in on top of it.
-   The focus sweep is not an animated `mask-image`. It is two pre-blurred copies
-   carrying *static* masks, fading out on a stagger. Every raster in this clip
-   is produced once; only opacity changes.
+   The focus resolve and the colour grade are one tween, because the soft plate
+   carries the grade in its pixels. No filter, no mask, nothing to re-raster:
+   every plate in this clip is decoded once and then only faded.
    ========================================================================== */
 export const INDEX: Clip = {
   name: "index",
@@ -133,32 +126,20 @@ export const INDEX: Clip = {
       ],
     },
 
-    /* Grade resolve: the ungraded copy fades in over the graded one. */
-    fade(".kv-plain", 15, [
-      { start: 0, end: 60, from: 0, to: 1, ease: E.inOut },
-      { start: 60, end: 106, from: 1, to: 1, ease: E.linear },
-      { start: 106, end: 136, from: 1, to: 0, ease: E.inOut },
-    ]),
-
-    /* Focus sweep: two masked soft copies retiring left to right.
+    /* Focus and grade resolve together, because the soft plate carries the
+       grade baked into the bitmap. One tween does the work of the reference's
+       blur uniform and its `colorCSB` uniform, with no filter and no mask.
 
        The hold has to reach past frame 120, because that is where
        `transitionIn` stops. Anything that starts moving before it belongs to
        the exit and will leave the settled scene mid-gesture: an earlier version
        began the re-blur at frame 101 and the hall sat permanently soft. */
-    fade(".kv-soft-a", 20, [
-      { start: 0, end: 46, from: 1, to: 0, ease: E.arrive },
-      { start: 46, end: 116, from: 0, to: 0, ease: E.linear },
-      { start: 116, end: 146, from: 0, to: 1, ease: E.inOut },
-    ]),
-    fade(".kv-soft-b", 20, [
-      { start: 0, end: 24, from: 1, to: 1, ease: E.linear },
-      { start: 24, end: 70, from: 1, to: 0, ease: E.arrive },
-      { start: 70, end: 116, from: 0, to: 0, ease: E.linear },
-      { start: 116, end: 146, from: 0, to: 1, ease: E.inOut },
+    fade(".kv-soft", 18, [
+      { start: 0, end: 62, from: 1, to: 0, ease: E.arrive },
+      { start: 62, end: 118, from: 0, to: 0, ease: E.linear },
+      { start: 118, end: 148, from: 0, to: 1, ease: E.inOut },
     ]),
 
-    fade(".vignette", 0, [{ start: 0, end: 66, from: 0.9, to: 0.63, ease: E.inOut }]),
     fade(".aurora", 10, [{ start: 0, end: 80, from: 0.2, to: 0.62, ease: E.arrive }]),
     fade(".spotlight", 0, [{ start: 0, end: 12, from: 0, to: 0, ease: E.linear }]),
 
@@ -167,7 +148,7 @@ export const INDEX: Clip = {
       { start: 58, end: 99, from: 1, to: 1, ease: E.linear },
       { start: 99, end: 114, from: 1, to: 0, ease: E.linear },
     ]),
-    fade(".scrim-a", 32, [
+    fade(".scrim-side", 32, [
       { start: 0, end: 58, from: 0, to: 1, ease: E.inOut },
       { start: 58, end: 99, from: 1, to: 1, ease: E.linear },
       { start: 99, end: 114, from: 1, to: 0, ease: E.linear },
@@ -297,21 +278,15 @@ export function buildChapterClip(
          gradient position, so moving it costs nothing. */
       {
         target: ".spotlight",
-        prop: "x",
+        prop: "--sx",
         at: 0,
-        unit: "rem",
-        segments: [
-          { start: 0, end: 74, from: rem(from.spotX - 960), to: rem(to.spotX - 960), ease: E.arrive },
-        ],
+        segments: [{ start: 0, end: 74, from: from.spotX, to: to.spotX, ease: E.arrive }],
       },
       {
         target: ".spotlight",
-        prop: "y",
+        prop: "--sy",
         at: 0,
-        unit: "rem",
-        segments: [
-          { start: 0, end: 74, from: rem(from.spotY - 540), to: rem(to.spotY - 540), ease: E.arrive },
-        ],
+        segments: [{ start: 0, end: 74, from: from.spotY, to: to.spotY, ease: E.arrive }],
       },
       fade(".spotlight", 0, entering
         ? [{ start: 0, end: 62, from: 0, to: 1, ease: E.arrive }]
@@ -327,28 +302,36 @@ export function buildChapterClip(
         segments: [{ start: 0, end: 90, from: from.hue, to: to.hue, ease: E.linear }],
       },
 
-      /* Defocus through the move, refocus on arrival. Both soft copies move
-         together here: a directional sweep would fight the camera. */
-      ...([".kv-soft-a", ".kv-soft-b"] as const).map((sel) =>
-        fade(sel, 0, entering
-          ? [{ start: 0, end: 80, from: 1, to: 0, ease: E.arrive }]
-          : [
-              { start: 0, end: 26, from: 0, to: 0.72, ease: E.inOut },
-              { start: 26, end: 84, from: 0.72, to: 0, ease: E.arrive },
-            ]),
-      ),
+      /* Defocus through the move, refocus on arrival. Without this a camera
+         move reads as a CSS translate; with it, it reads as a lens. */
+      fade(".kv-soft", 0, entering
+        ? [{ start: 0, end: 80, from: 1, to: 0, ease: E.arrive }]
+        : [
+            { start: 0, end: 26, from: 0, to: 0.72, ease: E.inOut },
+            { start: 26, end: 84, from: 0.72, to: 0, ease: E.arrive },
+          ]),
 
-      /* Caption crossfade, offset so the old one is gone before the new lands.
-         The scrim swaps sides inside the same gap, so it is never seen moving. */
+      /* The scrim swaps edges inside the window where the old caption has gone
+         and the new one has not arrived, so the flip is never seen. One element
+         whose gradient angle changes, rather than two crossfaded plates: it
+         repaints once per chapter, while it is sitting at zero opacity. */
+      {
+        target: ".scrim-side",
+        prop: "--flip",
+        at: 0,
+        segments: entering
+          ? [{ start: 0, end: 1, from: to.flip, to: to.flip, ease: E.linear }]
+          : [{ start: 22, end: 23, from: from.flip, to: to.flip, ease: E.linear }],
+      },
+
+      /* Caption crossfade, offset so the old one is gone before the new lands. */
       ...(entering
         ? [
             fade(".chapter-copy", 0, [
               { start: 0, end: 38, from: 0, to: 0, ease: E.linear },
               { start: 38, end: 72, from: 0, to: 1, ease: E.arrive },
             ]),
-            fade(to.flip ? ".scrim-b" : ".scrim-a", 0, [
-              { start: 0, end: 40, from: 0, to: 1, ease: E.arrive },
-            ]),
+            fade(".scrim-side", 0, [{ start: 0, end: 40, from: 0, to: 1, ease: E.arrive }]),
           ]
         : [
             fade(".chapter-copy", 0, [
@@ -356,10 +339,8 @@ export function buildChapterClip(
               { start: 13, end: 38, from: 0, to: 0, ease: E.linear },
               { start: 38, end: 68, from: 0, to: 1, ease: E.arrive },
             ]),
-            fade(from.flip ? ".scrim-b" : ".scrim-a", 0, [
+            fade(".scrim-side", 0, [
               { start: 0, end: 16, from: 1, to: 0, ease: E.linear },
-            ]),
-            fade(to.flip ? ".scrim-b" : ".scrim-a", 0, [
               { start: 30, end: 56, from: 0, to: 1, ease: E.arrive },
             ]),
           ]),
@@ -410,12 +391,9 @@ export const RESERVE: Clip = {
     },
     /* The panel needs a soft plate behind it, so the focus goes the other way
        here: the soft copies come back rather than retiring. */
-    ...([".kv-soft-a", ".kv-soft-b"] as const).map((sel) =>
-      fade(sel, 0, [{ start: 0, end: 44, from: 0.15, to: 0.76, ease: E.inOut }]),
-    ),
+    fade(".kv-soft", 0, [{ start: 0, end: 44, from: 0.15, to: 0.76, ease: E.inOut }]),
     fade(".spotlight", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
-    fade(".scrim-a", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
-    fade(".scrim-b", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
+    fade(".scrim-side", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
   ],
 };
 
