@@ -267,7 +267,26 @@ second index reveal: 551 frames, median 16.7ms, **max 16.9ms, zero frames over
 20ms**. Across a longer run that also walks three chapters: 1930 frames, six over
 33ms, none over 100ms, zero long tasks.
 
-Re-measure with `scratchpad/diag.mjs` in the session notes, or any Chrome trace.
+### Measuring on your own machine
+
+Performance here is a property of the GPU, not of the code. Open any scene with
+the `#perf` hash and a panel appears with live fps, worst frame, and a toggle per
+candidate layer. Flip them one at a time: whichever one moves the numbers is the
+answer on that machine.
+
+```
+http://localhost:3000/#perf
+```
+
+### The canvases were never visible
+
+Worth recording because it hid for the entire build. A `<canvas>` is a replaced
+element, so `position: absolute; inset: 0` over-constrains it and it keeps its
+intrinsic size rather than stretching. Both canvases sat at their default
+300 x 150 in the top left corner, drawing correctly into a box nobody could see.
+The cut had never shown a single speed line. They now carry an explicit
+`width/height: 100%` and render at reduced resolution, which is the cheap way to
+draw soft shapes: the snow at half, the streaks at three quarters.
 
 ---
 

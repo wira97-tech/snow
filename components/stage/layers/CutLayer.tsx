@@ -36,7 +36,7 @@ export function CutLayer({ active, reduced }: { active: boolean; reduced: boolea
     const canvas = canvasRef.current;
     if (!canvas || reduced || !active) return;
 
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
     if (!ctx) return;
 
     let raf = 0;
@@ -66,13 +66,17 @@ export function CutLayer({ active, reduced }: { active: boolean; reduced: boolea
       };
     });
 
+    /* Three quarter resolution. These are soft glowing streaks on screen for
+       one second; nobody is going to audit their edges, and it is a third of
+       the fill cost. */
+    const RESOLUTION = 0.75;
+
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = canvas.clientWidth;
       height = canvas.clientHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = Math.max(1, Math.floor(width * RESOLUTION));
+      canvas.height = Math.max(1, Math.floor(height * RESOLUTION));
+      ctx.setTransform(RESOLUTION, 0, 0, RESOLUTION, 0, 0);
     };
 
     const at = (s: Streak, t: number) => {

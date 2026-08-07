@@ -20,7 +20,13 @@ type Flake = {
  * the compositor has to think about. Nothing here touches React state: the loop
  * owns its own array and the component never re-renders.
  */
-export function Snowfall({ active, reduced }: { active: boolean; reduced: boolean }) {
+export function Snowfall({
+  active,
+  reduced,
+}: {
+  active: boolean;
+  reduced: boolean;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -30,7 +36,7 @@ export function Snowfall({ active, reduced }: { active: boolean; reduced: boolea
        compositor. */
     if (!canvas || reduced || !active) return;
 
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
     if (!ctx) return;
 
     let raf = 0;
@@ -38,15 +44,26 @@ export function Snowfall({ active, reduced }: { active: boolean; reduced: boolea
     let width = 0;
     let height = 0;
 
+    /* Rendered at half CSS resolution and stretched back up.
+
+       This is the cheapest big win on the page. At a 1900 x 980 window on a 2x
+       display, a device-pixel canvas is 3800 x 1960: every frame clears 7.4
+       million pixels and fills 120 arcs into them. Chrome does not accelerate
+       canvas 2D on every driver, and when it does not, that is a 30 MB memset
+       sixty times a second on the CPU.
+
+       Snow is soft white dots. Half resolution is a quarter of the pixels and
+       nobody can tell. */
+    const RESOLUTION = 0.5;
+
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = canvas.clientWidth;
       height = canvas.clientHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = Math.max(1, Math.floor(width * RESOLUTION));
+      canvas.height = Math.max(1, Math.floor(height * RESOLUTION));
+      ctx.setTransform(RESOLUTION, 0, 0, RESOLUTION, 0, 0);
 
-      const count = Math.round((width * height) / 15000);
+      const count = Math.round((width * height) / 22000);
       flakes = Array.from({ length: count }, () => spawn(true));
     };
 
@@ -102,7 +119,7 @@ export function Snowfall({ active, reduced }: { active: boolean; reduced: boolea
   return (
     <canvas
       ref={ref}
-      className="layer transition-opacity duration-1000"
+      className="layer snow-canvas transition-opacity duration-1000"
       style={{ zIndex: Z.weather, opacity: active && !reduced ? 0.75 : 0 }}
       aria-hidden
     />

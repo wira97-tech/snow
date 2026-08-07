@@ -18,6 +18,7 @@ import {
 import { audio } from "./engine/audio";
 import { usePrefersReducedMotion, useEngine } from "./engine/useEngine";
 import { Modal } from "@/components/ui/Modal";
+import { PerfPanel } from "@/components/ui/PerfPanel";
 import { TopBar, LegalFooter } from "@/components/ui/Chrome";
 import {
   CHAPTERS,
@@ -467,6 +468,8 @@ export default function Stage() {
       <LegalFooter hidden={hideUi} />
 
       <CutLayer active={cutActive} reduced={reduced} />
+
+      <PerfPanel />
 
       <Modal open={rulesOpen} title={RULES.title} onClose={() => setRulesOpen(false)}>
         <div className="flex flex-col gap-32">
