@@ -39,7 +39,6 @@ export function CutLayer({ active, reduced }: { active: boolean; reduced: boolea
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const root = document.documentElement;
     let raf = 0;
     let width = 0;
     let height = 0;
@@ -87,12 +86,11 @@ export function CutLayer({ active, reduced }: { active: boolean; reduced: boolea
     const frame = () => {
       /* One style read per frame.
 
-         Reading a custom property off the root forces a style recalculation,
-         and the engine is writing to that same element on the same frame. That
-         is affordable for the ~1.1s a cut lasts and ruinous if it runs forever,
-         which is why the whole loop is gated on `active`. */
+         The variable lives on the canvas itself, so reading it back does not
+         drag the rest of the document into a style recalculation. The loop is
+         still gated on `active`: it exists for about 1.1s per cut. */
       const progress = Number.parseFloat(
-        getComputedStyle(root).getPropertyValue("--streak"),
+        getComputedStyle(canvas).getPropertyValue("--streak"),
       );
 
       ctx.clearRect(0, 0, width, height);
@@ -140,8 +138,7 @@ export function CutLayer({ active, reduced }: { active: boolean; reduced: boolea
     <div className="layer" style={{ zIndex: Z.cut }} aria-hidden>
       <canvas
         ref={canvasRef}
-        className="layer"
-        style={{ opacity: "var(--streak-opacity)" }}
+        className="layer streak-canvas"
       />
       <div className="layer cut-fill" />
     </div>

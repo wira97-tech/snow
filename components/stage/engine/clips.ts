@@ -1,4 +1,4 @@
-import type { Clip, Range } from "./types";
+import type { Clip, Range, Track } from "./types";
 
 /* ============================================================================
    Easing curves.
@@ -22,66 +22,46 @@ export const E = {
   fall: "power4.in",
 } as const;
 
+/** Shorthand for the overwhelmingly common case: fade one element. */
+const fade = (target: string, at: number, segments: Track["segments"]): Track => ({
+  target,
+  prop: "opacity",
+  at,
+  segments,
+});
+
 /* ============================================================================
    LOADING
-
-   The bar itself is driven by real asset progress, not by this clip. What the
-   clip owns is the choreography around it: wordmark, rule, bar chrome, and the
-   slogan beat that plays once preloading actually finishes.
    ========================================================================== */
 export const LOADING: Clip = {
   name: "loading",
   cues: [{ frame: 54, fire: "chime" }],
   tracks: [
+    fade(".load-mark", 4, [{ start: 0, end: 34, from: 0, to: 1, ease: E.arrive }]),
     {
-      prop: "--load-mark",
-      at: 4,
-      segments: [{ start: 0, end: 34, from: 0, to: 1, ease: E.arrive }],
-    },
-    {
-      prop: "--load-mark-scale",
+      target: ".load-mark",
+      prop: "scale",
       at: 4,
       segments: [{ start: 0, end: 52, from: 1.09, to: 1, ease: E.camera }],
     },
-    {
-      prop: "--load-rule",
-      at: 22,
-      segments: [{ start: 0, end: 26, from: 0, to: 1, ease: E.inOut }],
-    },
-    {
-      prop: "--load-bar",
-      at: 28,
-      segments: [{ start: 0, end: 22, from: 0, to: 1, ease: E.inOut }],
-    },
-    /* Slogan beat. Plays only once the bar has visibly reached 100.
+    fade(".load-rule", 22, [{ start: 0, end: 26, from: 0, to: 1, ease: E.inOut }]),
+    fade(".load-bar", 28, [{ start: 0, end: 22, from: 0, to: 1, ease: E.inOut }]),
+
+    /* Slogan beat. Plays once the bar has visibly reached 100.
 
        This is the one handoff on the page that is sequential rather than
        overlapped: the bar and the slogan occupy the same line, and two pieces
        of legible text crossfading in the same spot reads as a bug rather than
-       as choreography. Everything else on this page overlaps. */
-    {
-      prop: "--load-bar",
-      at: 54,
-      segments: [{ start: 0, end: 16, from: 1, to: 0, ease: E.linear }],
-    },
-    {
-      prop: "--load-slogan",
-      at: 72,
-      segments: [{ start: 0, end: 30, from: 0, to: 1, ease: E.arrive }],
-    },
-    {
-      prop: "--load-cta",
-      at: 92,
-      segments: [{ start: 0, end: 24, from: 0, to: 1, ease: E.inOut }],
-    },
+       as choreography. Everything else here overlaps. */
+    fade(".load-bar", 54, [{ start: 0, end: 16, from: 1, to: 0, ease: E.linear }]),
+    fade(".load-slogan", 72, [{ start: 0, end: 30, from: 0, to: 1, ease: E.arrive }]),
+    fade(".load-cta", 92, [{ start: 0, end: 24, from: 0, to: 1, ease: E.inOut }]),
+
     /* Exit. */
+    fade(".load-root", 130, [{ start: 0, end: 24, from: 1, to: 0, ease: E.linear }]),
     {
-      prop: "--load-opacity",
-      at: 130,
-      segments: [{ start: 0, end: 24, from: 1, to: 0, ease: E.linear }],
-    },
-    {
-      prop: "--load-mark-scale",
+      target: ".load-mark",
+      prop: "scale",
       at: 130,
       segments: [{ start: 0, end: 26, from: 1, to: 1.14, ease: E.fall }],
     },
@@ -89,32 +69,38 @@ export const LOADING: Clip = {
 };
 
 export const LOADING_RANGES = {
-  /** wordmark, rule and bar chrome arrive */
   in: [0, 52] as Range,
-  /** progress finished: bar retires, slogan and enter button arrive */
   banner: [52, 120] as Range,
-  /** hand off to the cut */
   out: [130, 156] as Range,
 };
 
 /* ============================================================================
    INDEX
 
-   This is a direct port of the reference's `main` clip, frame numbers included.
+   Ported from the reference's `main` clip, frame numbers included.
    `transitionIn` scrubs 0 to 120, `transitionOut` picks the same clip up at 130
-   and runs to 171. One authored shot, two windows: the symmetry of the exit is
-   free, and the animator sees the whole move rather than two disconnected
-   halves.
+   and runs to 171. One authored shot, two windows: the exit is a free, exact
+   mirror of the entrance.
 
-   Notice the overlap. Nothing waits for the thing before it to finish:
+       cut holds ████████
+       cut clears        ██████████
+       key visual         ████████
+       grade resolve         ██████████████
+       focus sweep A           ██████████
+       focus sweep B                 ██████████
+       ornaments                   ███████████████
+       button                                    ██████
 
-       cut fade    0 ......... 36
-       grading       15 .............. 75
-       focus sweep      20 ................. 90
-       ornaments           32 ............... 90
-       button                        92 ..... 117
+   Nothing waits for the thing before it to finish. That is the entire trick.
 
-   That is the entire trick. The frame never sits still for four seconds.
+   Two of these deserve a note, because they are the reason this plays at 60fps
+   rather than at 25:
+
+   The grade is not an animated `filter`. It is a second copy of the key visual
+   carrying a *static* filter, with the ungraded copy fading in on top of it.
+   The focus sweep is not an animated `mask-image`. It is two pre-blurred copies
+   carrying *static* masks, fading out on a stagger. Every raster in this clip
+   is produced once; only opacity changes.
    ========================================================================== */
 export const INDEX: Clip = {
   name: "index",
@@ -123,24 +109,22 @@ export const INDEX: Clip = {
     { frame: 92, fire: "chime" },
   ],
   tracks: [
-    {
-      prop: "--cut-opacity",
-      at: 0,
-      segments: [
-        { start: 0, end: 36, from: 1, to: 0, ease: E.linear },
-        { start: 36, end: 151, from: 0, to: 0, ease: E.linear },
-        { start: 151, end: 171, from: 0, to: 1, ease: E.linear },
-      ],
-    },
-    {
-      prop: "--kv-opacity",
-      at: 0,
-      segments: [{ start: 0, end: 22, from: 0, to: 1, ease: E.linear }],
-    },
+    /* The fill holds opaque for eight frames after the swap, so the scene
+       underneath is exchanged behind a solid frame and the key visual is only
+       ever seen emerging from it. */
+    fade(".cut-fill", 0, [
+      { start: 0, end: 8, from: 1, to: 1, ease: E.linear },
+      { start: 8, end: 44, from: 1, to: 0, ease: E.inOut },
+      { start: 44, end: 148, from: 0, to: 0, ease: E.linear },
+      { start: 148, end: 171, from: 0, to: 1, ease: E.linear },
+    ]),
+    fade(".kv", 4, [{ start: 0, end: 22, from: 0, to: 1, ease: E.linear }]),
+
     /* Camera settles forward. The reference bakes this out of Cinema 4D as a
        per-frame position track; here it is a scale on the key visual. */
     {
-      prop: "--kv-cam-scale",
+      target: ".kv-cam",
+      prop: "scale",
       at: 6,
       segments: [
         { start: 0, end: 98, from: 1.16, to: 1, ease: E.camera },
@@ -148,63 +132,56 @@ export const INDEX: Clip = {
         { start: 136, end: 165, from: 1, to: 1.07, ease: E.fall },
       ],
     },
-    /* Rack focus. The blurred copy of the key visual is revealed through a
-       gradient mask, so what actually animates is the mask position rather than
-       a blur radius. Same read, a fraction of the paint cost. */
-    {
-      prop: "--kv-blur-mask",
-      at: 20,
-      segments: [
-        { start: 0, end: 70, from: 0, to: 1, ease: E.arrive },
-        { start: 70, end: 101, from: 1, to: 1, ease: E.linear },
-        { start: 101, end: 131, from: 1, to: 0, ease: E.inOut },
-      ],
-    },
-    /* Colour grade. The reference animates a `colorCSB` uniform from
-       [-0.6, 0, +0.1] back to neutral. These are the CSS filter equivalents. */
-    {
-      prop: "--kv-contrast",
-      at: 15,
-      segments: [{ start: 0, end: 60, from: 0.62, to: 1, ease: E.inOut }],
-    },
-    {
-      prop: "--kv-saturate",
-      at: 15,
-      segments: [{ start: 0, end: 60, from: 0.32, to: 1, ease: E.inOut }],
-    },
-    {
-      prop: "--kv-brightness",
-      at: 15,
-      segments: [{ start: 0, end: 60, from: 1.12, to: 1, ease: E.inOut }],
-    },
-    {
-      prop: "--vignette",
-      at: 0,
-      segments: [{ start: 0, end: 66, from: 1.25, to: 0.88, ease: E.inOut }],
-    },
-    {
-      prop: "--aurora-lift",
-      at: 10,
-      segments: [{ start: 0, end: 80, from: 0.1, to: 0.62, ease: E.arrive }],
-    },
-    {
-      prop: "--orn-opacity",
-      at: 32,
-      segments: [
-        { start: 0, end: 58, from: 0, to: 1, ease: E.inOut },
-        { start: 58, end: 99, from: 1, to: 1, ease: E.linear },
-        { start: 99, end: 114, from: 1, to: 0, ease: E.linear },
-      ],
-    },
-    {
-      prop: "--cta-opacity",
-      at: 92,
-      segments: [
-        { start: 0, end: 25, from: 0, to: 1, ease: E.inOut },
-        { start: 25, end: 39, from: 1, to: 1, ease: E.linear },
-        { start: 39, end: 58, from: 1, to: 0, ease: E.linear },
-      ],
-    },
+
+    /* Grade resolve: the ungraded copy fades in over the graded one. */
+    fade(".kv-plain", 15, [
+      { start: 0, end: 60, from: 0, to: 1, ease: E.inOut },
+      { start: 60, end: 106, from: 1, to: 1, ease: E.linear },
+      { start: 106, end: 136, from: 1, to: 0, ease: E.inOut },
+    ]),
+
+    /* Focus sweep: two masked soft copies retiring left to right.
+
+       The hold has to reach past frame 120, because that is where
+       `transitionIn` stops. Anything that starts moving before it belongs to
+       the exit and will leave the settled scene mid-gesture: an earlier version
+       began the re-blur at frame 101 and the hall sat permanently soft. */
+    fade(".kv-soft-a", 20, [
+      { start: 0, end: 46, from: 1, to: 0, ease: E.arrive },
+      { start: 46, end: 116, from: 0, to: 0, ease: E.linear },
+      { start: 116, end: 146, from: 0, to: 1, ease: E.inOut },
+    ]),
+    fade(".kv-soft-b", 20, [
+      { start: 0, end: 24, from: 1, to: 1, ease: E.linear },
+      { start: 24, end: 70, from: 1, to: 0, ease: E.arrive },
+      { start: 70, end: 116, from: 0, to: 0, ease: E.linear },
+      { start: 116, end: 146, from: 0, to: 1, ease: E.inOut },
+    ]),
+
+    fade(".vignette", 0, [{ start: 0, end: 66, from: 0.9, to: 0.63, ease: E.inOut }]),
+    fade(".aurora", 10, [{ start: 0, end: 80, from: 0.2, to: 0.62, ease: E.arrive }]),
+    fade(".spotlight", 0, [{ start: 0, end: 12, from: 0, to: 0, ease: E.linear }]),
+
+    fade(".scene-orn", 32, [
+      { start: 0, end: 58, from: 0, to: 1, ease: E.inOut },
+      { start: 58, end: 99, from: 1, to: 1, ease: E.linear },
+      { start: 99, end: 114, from: 1, to: 0, ease: E.linear },
+    ]),
+    fade(".scrim-a", 32, [
+      { start: 0, end: 58, from: 0, to: 1, ease: E.inOut },
+      { start: 58, end: 99, from: 1, to: 1, ease: E.linear },
+      { start: 99, end: 114, from: 1, to: 0, ease: E.linear },
+    ]),
+    fade(".scene-cta", 92, [
+      { start: 0, end: 25, from: 0, to: 1, ease: E.inOut },
+      { start: 25, end: 39, from: 1, to: 1, ease: E.linear },
+      { start: 39, end: 58, from: 1, to: 0, ease: E.linear },
+    ]),
+    fade(".scrim-bottom", 92, [
+      { start: 0, end: 25, from: 0, to: 1, ease: E.inOut },
+      { start: 25, end: 39, from: 1, to: 1, ease: E.linear },
+      { start: 39, end: 58, from: 1, to: 0, ease: E.linear },
+    ]),
   ],
 };
 
@@ -217,36 +194,25 @@ export const INDEX_RANGES = {
    CUT
 
    Port of `page_cut_1`. One second, three tracks, and it does more work than
-   any other second on the page: it hides the fact that two completely different
+   any other second on the page: it hides the fact that two entirely different
    compositions just swapped.
-
-   `--streak` drives a canvas of elongated bezier particles. The reference's
-   BEZIER_PARTICLE material is configured with `size: [10, 500]`, which is not a
-   dot, it is a 10 by 500 streak. Speed lines.
    ========================================================================== */
 export const CUT: Clip = {
   name: "cut",
   cues: [{ frame: 0, fire: "whoosh" }],
   tracks: [
+    fade(".streak-canvas", 0, [
+      { start: 0, end: 9, from: 0, to: 1, ease: E.linear },
+      { start: 9, end: 26, from: 1, to: 1, ease: E.linear },
+      { start: 26, end: 34, from: 1, to: 0, ease: E.linear },
+    ]),
     {
-      prop: "--streak-opacity",
-      at: 0,
-      segments: [
-        { start: 0, end: 9, from: 0, to: 1, ease: E.linear },
-        { start: 9, end: 26, from: 1, to: 1, ease: E.linear },
-        { start: 26, end: 34, from: 1, to: 0, ease: E.linear },
-      ],
-    },
-    {
+      target: ".streak-canvas",
       prop: "--streak",
       at: 0,
       segments: [{ start: 0, end: 32, from: 0, to: 1, ease: E.burst }],
     },
-    {
-      prop: "--cut-opacity",
-      at: 10,
-      segments: [{ start: 0, end: 20, from: 0, to: 1, ease: E.linear }],
-    },
+    fade(".cut-fill", 8, [{ start: 0, end: 22, from: 0, to: 1, ease: E.inOut }]),
   ],
 };
 
@@ -257,18 +223,16 @@ export const CUT_RANGES = { in: [0, 34] as Range };
 
    The reference bakes all six chapters into one 870 frame clip and scrubs a
    different 100 frame window per chapter. It can do that because an animator
-   authored a fixed camera path.
-
-   Ours is data driven: each chapter names a framing on the key visual, so the
-   clip has to be generated per move. Same structure, same 100 frame budget,
-   same defocus-through-the-move that makes a translate read as a camera.
+   authored a fixed camera path. Ours is data driven, so the clip is generated
+   per move. Same structure, same 100 frame budget, same defocus through the
+   move that makes a translate read as a lens.
    ========================================================================== */
 export type Framing = {
-  /** camera offset in design px, applied to the key visual */
+  /** camera offset in design px */
   x: number;
   y: number;
   scale: number;
-  /** where the light lands, in design px on the 1920 x 1080 key visual */
+  /** where the key light lands, in design px on the 1920 x 1080 key visual */
   spotX: number;
   spotY: number;
   /** aurora hue rotation for this chapter */
@@ -278,12 +242,9 @@ export type Framing = {
   flip: 0 | 1;
 };
 
-/**
- * `enter` arrives out of a cut with nothing on screen yet, so the light and the
- * caption come up from zero and the fill has to be pulled back.
- * `move` is chapter to chapter, where both are already live and the only job is
- * to get the old caption out before the new one lands.
- */
+/** design px -> rem, since 1rem is 100 design px */
+const rem = (px: number) => px / 100;
+
 export function buildChapterClip(
   from: Framing,
   to: Framing,
@@ -297,115 +258,123 @@ export function buildChapterClip(
     tracks: [
       ...(entering
         ? [
-            {
-              prop: "--cut-opacity",
-              at: 0,
-              segments: [{ start: 0, end: 30, from: 1, to: 0, ease: E.linear }],
-            },
-            {
-              prop: "--kv-opacity",
-              at: 0,
-              segments: [{ start: 0, end: 16, from: 1, to: 1, ease: E.linear }],
-            },
+            fade(".cut-fill", 0, [
+              { start: 0, end: 6, from: 1, to: 1, ease: E.linear },
+              { start: 6, end: 36, from: 1, to: 0, ease: E.inOut },
+            ]),
+            fade(".kv", 0, [{ start: 0, end: 10, from: 1, to: 1, ease: E.linear }]),
           ]
         : []),
-      /* Camera coordinates are plain design pixels. CSS multiplies them by the
-         stage unit, so a framing authored against the 1920 wide key visual is
-         correct at every viewport size. */
+
+      /* Camera. Design px converted to rem, because 1rem is 100 design px, so a
+         framing authored against the artwork is correct at every viewport. */
       {
-        prop: "--kv-cam-x",
+        target: ".kv-cam",
+        prop: "x",
         at: 0,
-        segments: [{ start: 0, end: 88, from: from.x, to: to.x, ease: E.camera }],
+        unit: "rem",
+        segments: [{ start: 0, end: 88, from: rem(from.x), to: rem(to.x), ease: E.camera }],
       },
       {
-        prop: "--kv-cam-y",
+        target: ".kv-cam",
+        prop: "y",
         at: 0,
-        segments: [{ start: 0, end: 88, from: from.y, to: to.y, ease: E.camera }],
+        unit: "rem",
+        segments: [{ start: 0, end: 88, from: rem(from.y), to: rem(to.y), ease: E.camera }],
       },
       {
-        prop: "--kv-cam-scale",
+        target: ".kv-cam",
+        prop: "scale",
         at: 0,
         segments: [{ start: 0, end: 88, from: from.scale, to: to.scale, ease: E.camera }],
       },
+
+      /* The light travels ahead of the camera and lands a beat before the
+         caption. Moving the key light is what says "look here"; the camera
+         drift only supplies parallax.
+
+         This is a transform on an oversized gradient rather than an animated
+         gradient position, so moving it costs nothing. */
       {
-        prop: "--aurora-hue",
+        target: ".spotlight",
+        prop: "x",
+        at: 0,
+        unit: "rem",
+        segments: [
+          { start: 0, end: 74, from: rem(from.spotX - 960), to: rem(to.spotX - 960), ease: E.arrive },
+        ],
+      },
+      {
+        target: ".spotlight",
+        prop: "y",
+        at: 0,
+        unit: "rem",
+        segments: [
+          { start: 0, end: 74, from: rem(from.spotY - 540), to: rem(to.spotY - 540), ease: E.arrive },
+        ],
+      },
+      fade(".spotlight", 0, entering
+        ? [{ start: 0, end: 62, from: 0, to: 1, ease: E.arrive }]
+        : [
+            { start: 0, end: 22, from: 1, to: 0.42, ease: E.inOut },
+            { start: 22, end: 78, from: 0.42, to: 1, ease: E.arrive },
+          ]),
+
+      {
+        target: ".aurora",
+        prop: "--hue",
         at: 0,
         segments: [{ start: 0, end: 90, from: from.hue, to: to.hue, ease: E.linear }],
       },
-      /* The light travels ahead of the camera and lands a beat before the
-         caption does. Moving the key light is what actually says "look here";
-         the camera drift only supplies parallax. */
-      {
-        prop: "--spot-x",
-        at: 0,
-        segments: [{ start: 0, end: 74, from: from.spotX, to: to.spotX, ease: E.arrive }],
-      },
-      {
-        prop: "--spot-y",
-        at: 0,
-        segments: [{ start: 0, end: 74, from: from.spotY, to: to.spotY, ease: E.arrive }],
-      },
-      /* The scrim swaps sides during the window where the caption is already
-         gone and the next one has not arrived. Nobody sees it move. */
-      {
-        prop: "--scrim-flip",
-        at: 0,
-        segments: entering
-          ? [{ start: 0, end: 1, from: to.flip, to: to.flip, ease: E.linear }]
-          : [{ start: 14, end: 34, from: from.flip, to: to.flip, ease: E.linear }],
-      },
-      {
-        prop: "--spot",
-        at: 0,
-        segments: entering
-          ? [{ start: 0, end: 62, from: 0, to: 1, ease: E.arrive }]
+
+      /* Defocus through the move, refocus on arrival. Both soft copies move
+         together here: a directional sweep would fight the camera. */
+      ...([".kv-soft-a", ".kv-soft-b"] as const).map((sel) =>
+        fade(sel, 0, entering
+          ? [{ start: 0, end: 80, from: 1, to: 0, ease: E.arrive }]
           : [
-              { start: 0, end: 22, from: 1, to: 0.42, ease: E.inOut },
-              { start: 22, end: 78, from: 0.42, to: 1, ease: E.arrive },
-            ],
-      },
-      /* Defocus through the move, refocus on arrival. Without this the camera
-         reads as a CSS translate. With it, it reads as a lens. */
-      {
-        prop: "--kv-blur-mask",
-        at: 0,
-        segments: entering
-          ? [{ start: 0, end: 80, from: 0.15, to: 1, ease: E.arrive }]
-          : [
-              { start: 0, end: 26, from: 1, to: 0.3, ease: E.inOut },
-              { start: 26, end: 84, from: 0.3, to: 1, ease: E.arrive },
-            ],
-      },
-      /* Caption crossfade, offset so the old one is gone before the new lands */
-      {
-        prop: "--chapter-opacity",
-        at: 0,
-        segments: entering
-          ? [
+              { start: 0, end: 26, from: 0, to: 0.72, ease: E.inOut },
+              { start: 26, end: 84, from: 0.72, to: 0, ease: E.arrive },
+            ]),
+      ),
+
+      /* Caption crossfade, offset so the old one is gone before the new lands.
+         The scrim swaps sides inside the same gap, so it is never seen moving. */
+      ...(entering
+        ? [
+            fade(".chapter-copy", 0, [
               { start: 0, end: 38, from: 0, to: 0, ease: E.linear },
               { start: 38, end: 72, from: 0, to: 1, ease: E.arrive },
-            ]
-          : [
+            ]),
+            fade(to.flip ? ".scrim-b" : ".scrim-a", 0, [
+              { start: 0, end: 40, from: 0, to: 1, ease: E.arrive },
+            ]),
+          ]
+        : [
+            fade(".chapter-copy", 0, [
               { start: 0, end: 13, from: 1, to: 0, ease: E.linear },
               { start: 13, end: 38, from: 0, to: 0, ease: E.linear },
               { start: 38, end: 68, from: 0, to: 1, ease: E.arrive },
-            ],
-      },
+            ]),
+            fade(from.flip ? ".scrim-b" : ".scrim-a", 0, [
+              { start: 0, end: 16, from: 1, to: 0, ease: E.linear },
+            ]),
+            fade(to.flip ? ".scrim-b" : ".scrim-a", 0, [
+              { start: 30, end: 56, from: 0, to: 1, ease: E.arrive },
+            ]),
+          ]),
       {
-        prop: "--chapter-rise",
+        target: ".chapter-copy",
+        prop: "y",
         at: 38,
-        segments: [{ start: 0, end: 34, from: 34, to: 0, ease: E.arrive }],
+        unit: "rem",
+        segments: [{ start: 0, end: 34, from: 0.34, to: 0, ease: E.arrive }],
       },
     ],
   };
 }
 
-export const CHAPTER_RANGES = {
-  /** The chapter caption swaps at frame 26, which is why it is safe to change
-      React state at that point without the user seeing the switch. */
-  swapAt: 26,
-  move: [0, 100] as Range,
-};
+export const CHAPTER_RANGES = { move: [0, 100] as Range };
 
 /* ============================================================================
    RESERVE
@@ -415,39 +384,38 @@ export const RESERVE: Clip = {
   name: "reserve",
   cues: [{ frame: 12, fire: "chime" }],
   tracks: [
+    fade(".cut-fill", 0, [
+      { start: 0, end: 6, from: 1, to: 1, ease: E.linear },
+      { start: 6, end: 34, from: 1, to: 0, ease: E.inOut },
+      { start: 34, end: 78, from: 0, to: 0, ease: E.linear },
+      { start: 78, end: 96, from: 0, to: 1, ease: E.linear },
+    ]),
+    fade(".panel", 8, [
+      { start: 0, end: 34, from: 0, to: 1, ease: E.arrive },
+      { start: 34, end: 62, from: 1, to: 1, ease: E.linear },
+      { start: 62, end: 80, from: 1, to: 0, ease: E.linear },
+    ]),
     {
-      prop: "--cut-opacity",
-      at: 0,
-      segments: [
-        { start: 0, end: 30, from: 1, to: 0, ease: E.linear },
-        { start: 30, end: 78, from: 0, to: 0, ease: E.linear },
-        { start: 78, end: 96, from: 0, to: 1, ease: E.linear },
-      ],
-    },
-    {
-      prop: "--panel-opacity",
+      target: ".panel",
+      prop: "y",
       at: 8,
-      segments: [
-        { start: 0, end: 34, from: 0, to: 1, ease: E.arrive },
-        { start: 34, end: 62, from: 1, to: 1, ease: E.linear },
-        { start: 62, end: 80, from: 1, to: 0, ease: E.linear },
-      ],
+      unit: "rem",
+      segments: [{ start: 0, end: 40, from: 0.56, to: 0, ease: E.camera }],
     },
     {
-      prop: "--panel-rise",
-      at: 8,
-      segments: [{ start: 0, end: 40, from: 56, to: 0, ease: E.camera }],
-    },
-    {
-      prop: "--kv-cam-scale",
+      target: ".kv-cam",
+      prop: "scale",
       at: 0,
       segments: [{ start: 0, end: 60, from: 1.1, to: 1.02, ease: E.camera }],
     },
-    {
-      prop: "--kv-blur-mask",
-      at: 0,
-      segments: [{ start: 0, end: 44, from: 0.85, to: 0.24, ease: E.inOut }],
-    },
+    /* The panel needs a soft plate behind it, so the focus goes the other way
+       here: the soft copies come back rather than retiring. */
+    ...([".kv-soft-a", ".kv-soft-b"] as const).map((sel) =>
+      fade(sel, 0, [{ start: 0, end: 44, from: 0.15, to: 0.76, ease: E.inOut }]),
+    ),
+    fade(".spotlight", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
+    fade(".scrim-a", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
+    fade(".scrim-b", 0, [{ start: 0, end: 20, from: 0, to: 0, ease: E.linear }]),
   ],
 };
 

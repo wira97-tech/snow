@@ -76,54 +76,24 @@ html {
 
 /* ============================================================================
    SCENE GRAPH
-   ----------------------------------------------------------------------------
-   The engine (components/stage/engine) animates these custom properties on the
-   stage root. Every visual layer just *reads* them. This is the DOM analogue of
-   the reference's shader uniforms: one animated source of truth, many readers.
+
+   Almost nothing lives here any more, and that is the point.
+
+   The first version of this project put ~25 animated values in this block and
+   had every layer read them: `opacity: var(--kv-opacity)`, `filter:
+   contrast(var(--kv-contrast))`, and so on. It reads beautifully as a port of
+   the reference's shader uniforms, and it stutters, for two reasons.
+
+   A custom property write invalidates inherited style for the whole subtree, so
+   every frame of a transition re-resolved every `var()` on the page. And an
+   animated `filter` or `mask-image` on a full-bleed image re-rasterises two
+   million pixels per frame no matter how the value arrives.
+
+   So the engine animates `opacity` and `transform` on real elements now, and
+   every filter and mask below is static. What is left in here is the handful of
+   values that genuinely have to be custom properties, none of which is animated
+   more than once per chapter.
    ========================================================================== */
-:root {
-  /* cut */
-  --cut-opacity: 0; /* full-frame fill, 1 = opaque */
-  --streak: 0; /* 0 -> 1 drives the speed lines */
-  --streak-opacity: 0;
-
-  /* key visual */
-  --kv-opacity: 0;
-  --kv-blur-mask: 0; /* 0 = fully defocused, 1 = fully sharp */
-  --kv-contrast: 0.62;
-  --kv-saturate: 0.32;
-  --kv-brightness: 1.12;
-  --kv-cam-x: 0; /* design px on the 1920 x 1080 key visual */
-  --kv-cam-y: 0;
-  --kv-cam-scale: 1.16;
-
-  /* grade */
-  --vignette: 1.25;
-  --spot: 0;
-  --spot-x: 960;
-  --spot-y: 470;
-  --aurora-hue: 188;
-  --aurora-lift: 0.5;
-
-  /* scene ui */
-  --orn-opacity: 0;
-  --cta-opacity: 0;
-  --chapter-opacity: 0;
-  --chapter-rise: 34;
-  --panel-opacity: 0;
-  --panel-rise: 56;
-  --scrim-flip: 0; /* 0 = caption left, 1 = caption right */
-
-  /* loading */
-  --load-opacity: 1;
-  --load-mark: 0;
-  --load-mark-scale: 1.09;
-  --load-rule: 0;
-  --load-bar: 0;
-  --load-slogan: 0;
-  --load-cta: 0;
-}
-
 @layer base {
   html,
   body {
@@ -206,8 +176,10 @@ html {
 
 /* ============================================================================
    STAGE LAYERS
-   Each block below only *reads* the scene-graph variables. None of them owns
-   any timing, which is what keeps the choreography in one place.
+
+   Rule for this whole block: every raster is produced once. Filters, masks and
+   gradients are static; the engine only ever changes `opacity` and `transform`,
+   which the compositor handles without repainting anything.
    ========================================================================== */
 @layer components {
   .layer {
@@ -224,20 +196,18 @@ html {
     background-color: #04101f;
   }
 
-  /* ---- Aurora. Hue driven by the active chapter. ------------------------
-
-     Deliberately cheap. An earlier version of this layer had a 25px blur, a
-     `mix-blend-mode: screen`, and an infinite transform loop, which between
-     them forced a full-viewport re-blend on every single frame and pinned the
-     renderer. Radial gradients are already soft, so the blur bought nothing,
-     and the blend mode bought a little contrast for a very large bill.
-
-     What is left animates transform only, on its own layer, and the hue
-     rotation is a GPU filter that changes just twice per chapter. */
+  /* ---- Aurora ----------------------------------------------------------
+     `--hue` is set on this element rather than on the root, so a chapter hue
+     change invalidates one node instead of the document. hue-rotate is a colour
+     matrix on the GPU and is genuinely cheap; the transform loop is composited.
+     An earlier version added a 25px blur and `mix-blend-mode: screen` on top of
+     that, which forced a full-viewport re-blend every frame. Radial gradients
+     are already soft. */
   .aurora {
+    --hue: 188;
     inset: -14%;
-    opacity: var(--aurora-lift);
-    filter: hue-rotate(calc((var(--aurora-hue) - 188) * 1deg));
+    opacity: 0.5;
+    filter: hue-rotate(calc((var(--hue) - 188) * 1deg));
     background:
       radial-gradient(58% 40% at 22% 20%, hsl(178 78% 42% / 0.5), transparent 62%),
       radial-gradient(48% 44% at 68% 12%, hsl(206 84% 46% / 0.42), transparent 64%),
@@ -255,22 +225,14 @@ html {
     }
   }
 
-  /* ---- Key visual. Two copies of the same bitmap. ----------------------- */
+  /* ---- Key visual. Four static plates, opacity is the only variable. ---- */
   .kv {
-    opacity: var(--kv-opacity);
-    filter: contrast(var(--kv-contrast)) saturate(var(--kv-saturate))
-      brightness(var(--kv-brightness));
+    opacity: 0;
   }
 
   .kv-cam {
     position: absolute;
     inset: 0;
-    transform: translate3d(
-        calc(var(--kv-cam-x) * 0.01rem),
-        calc(var(--kv-cam-y) * 0.01rem),
-        0
-      )
-      scale(var(--kv-cam-scale));
     will-change: transform;
   }
 
@@ -280,35 +242,37 @@ html {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    backface-visibility: hidden;
   }
 
-  /* The rack focus.
-
-     A defocused copy of the key visual sits on top of the sharp one and is
-     revealed through a gradient mask. `--kv-blur-mask` runs 0 (fully
-     defocused) to 1 (fully sharp).
-
-     There is no `filter: blur()` here on purpose. The soft copy is a 480 x 270
-     bitmap that the GPU upscales, which produces the same read for 8 KB and
-     none of the per-frame paint cost. Animating a real blur radius across a
-     full-bleed image is the single most expensive thing this page could do. */
-  .kv-blur {
-    --sweep: calc(var(--kv-blur-mask) * 140 - 40);
-    -webkit-mask-image: linear-gradient(
-      107deg,
-      transparent calc(var(--sweep) * 1%),
-      #000 calc((var(--sweep) + 40) * 1%)
-    );
-    mask-image: linear-gradient(
-      107deg,
-      transparent calc(var(--sweep) * 1%),
-      #000 calc((var(--sweep) + 40) * 1%)
-    );
+  /* The grade the reference animates as a `colorCSB` uniform. Static here: the
+     ungraded plate fades in over this one instead. */
+  .kv-graded,
+  .kv-soft {
+    filter: contrast(0.62) saturate(0.32) brightness(1.12);
   }
 
-  /* ---- Grade. Vignette plus the travelling key light. ------------------- */
+  .kv-plain {
+    opacity: 0;
+  }
+
+  /* The defocused plates. A 480 x 270 bitmap the GPU upscales, so there is no
+     blur filter to run. The two masks are complementary halves of a 107 degree
+     diagonal, and retiring them on a stagger sweeps focus across the frame
+     using nothing but opacity. */
+  .kv-soft-a {
+    -webkit-mask-image: linear-gradient(107deg, #000 0%, #000 38%, transparent 68%);
+    mask-image: linear-gradient(107deg, #000 0%, #000 38%, transparent 68%);
+  }
+
+  .kv-soft-b {
+    -webkit-mask-image: linear-gradient(107deg, transparent 32%, #000 62%, #000 100%);
+    mask-image: linear-gradient(107deg, transparent 32%, #000 62%, #000 100%);
+  }
+
+  /* ---- Grade ------------------------------------------------------------ */
   .vignette {
-    opacity: calc(var(--vignette) * 0.52);
+    opacity: 0.9;
     background: radial-gradient(
       ellipse 76% 84% at 50% 44%,
       transparent 28%,
@@ -316,23 +280,57 @@ html {
     );
   }
 
+  /* The key light.
+
+     An oversized plate with a soft hole in the middle, centred on the stage and
+     moved by transform. Sized to cover the viewport for every framing the
+     chapters use, so translating it never exposes an edge. Animating the
+     position of a radial gradient repaints; translating a finished raster does
+     not. */
+  .spotlight {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 36rem;
+    height: 21rem;
+    margin-left: -18rem;
+    margin-top: -10.5rem;
+    opacity: 0;
+    will-change: transform;
+    background: radial-gradient(
+      ellipse 5rem 6.4rem at 50% 50%,
+      transparent 0%,
+      rgba(3, 12, 24, 0.06) 30%,
+      rgba(3, 12, 24, 0.46) 66%,
+      rgba(3, 12, 24, 0.62) 100%
+    );
+  }
+
   /* Text scrims.
 
-     The key visual is at its brightest exactly where the copy sits: white
-     cloaks on the left, ice palace along the bottom. White type on that is
-     unreadable, and dropping a shadow on it only makes it grubby. Each scrim
-     is tied to the variable that owns the copy above it, so it arrives and
-     leaves with the text rather than sitting there as permanent grime. */
-  .scrim-left {
-    /* Whichever caption is live owns this scrim: the index title lockup, or a
-       chapter caption. They never coexist.
+     The artwork is brightest exactly where the copy sits: white cloaks on the
+     left, ice palace along the bottom. Two static plates rather than one with a
+     rotating gradient, so swapping sides is a crossfade instead of a repaint.
+     Each is tied to the copy it serves and leaves with it. */
+  .scrim-a,
+  .scrim-b,
+  .scrim-bottom {
+    opacity: 0;
+  }
 
-       `--scrim-flip` swaps the gradient to the other edge by rotating it 158
-       degrees, following the caption. It only ever changes during the window
-       where no caption is on screen. */
-    opacity: max(var(--orn-opacity), var(--chapter-opacity));
+  .scrim-a {
     background: linear-gradient(
-      calc(101deg + var(--scrim-flip) * 158deg),
+      101deg,
+      rgba(3, 11, 22, 0.92) 0%,
+      rgba(3, 11, 22, 0.74) 22%,
+      rgba(3, 11, 22, 0.28) 40%,
+      transparent 56%
+    );
+  }
+
+  .scrim-b {
+    background: linear-gradient(
+      259deg,
       rgba(3, 11, 22, 0.92) 0%,
       rgba(3, 11, 22, 0.74) 22%,
       rgba(3, 11, 22, 0.28) 40%,
@@ -341,35 +339,20 @@ html {
   }
 
   .scrim-bottom {
-    opacity: max(var(--cta-opacity), var(--chapter-opacity));
     background: linear-gradient(to top, rgba(3, 11, 22, 0.88) 0%, transparent 30%);
-  }
-
-  /* The key light.
-
-     A pool, not a hole punched in a black card. The first version used a small
-     ellipse and an 0.86 surround, which stacked with the vignette and the left
-     scrim to roughly 95% coverage: the artwork it was supposed to be pointing
-     at was the one thing you could not see. Wide radii, a long ramp, and a
-     surround that dims rather than erases. */
-  .spotlight {
-    opacity: var(--spot);
-    background: radial-gradient(
-      ellipse 5rem 6.4rem at
-        calc(var(--spot-x) * 0.01rem) calc(var(--spot-y) * 0.01rem),
-      transparent 0%,
-      rgba(3, 12, 24, 0.06) 30%,
-      rgba(3, 12, 24, 0.46) 66%,
-      rgba(3, 12, 24, 0.62) 100%
-    );
   }
 
   /* ---- Cut. The full-frame fill that hides the swap. -------------------- */
   .cut-fill {
-    opacity: var(--cut-opacity);
+    opacity: 0;
     background:
       radial-gradient(90% 70% at 50% 50%, #0a2540 0%, transparent 70%),
       #030b16;
+  }
+
+  .streak-canvas {
+    --streak: 0;
+    opacity: 0;
   }
 
   /* ---- Scene chrome fade. The reference hides its DOM for 300ms before the
@@ -384,6 +367,24 @@ html {
     opacity: 0;
     transform: translate3d(0, -0.08rem, 0);
     pointer-events: none;
+  }
+
+  /* Anything the engine fades in starts hidden, so a scene never flashes its
+     final state in the frame between mounting and the clip's first tick. */
+  .load-mark,
+  .load-rule,
+  .load-bar,
+  .load-slogan,
+  .load-cta,
+  .scene-orn,
+  .scene-cta,
+  .chapter-copy,
+  .panel {
+    opacity: 0;
+  }
+
+  .load-root {
+    opacity: 1;
   }
 
   /* Scroll region inside panels. Scrollbars are chrome, and this page has a

@@ -75,8 +75,8 @@ export default function Stage() {
   }, []);
 
   /* The streak canvas only exists while a cut is running. Its loop reads a
-     custom property off the root every frame, which is fine for a second and
-     unaffordable as a permanent fixture. */
+     custom property back every frame, which is fine for the second a cut lasts
+     and unaffordable as a permanent fixture. */
   const playCut = useCallback(async () => {
     setCutActive(true);
     await nextPaint();
@@ -85,94 +85,47 @@ export default function Stage() {
   }, [engine]);
 
   /* ---------------------------------------------------------------------
-     Debug hook, behind the `#debug` hash.
+     Jump targets and the debug hook.
 
-     A scrubbed clip is only observable while it is playing, which makes any
-     single beat awkward to inspect: you cannot pause the browser on frame 92
-     of a four second shot. This exposes the seek, so any frame of any clip can
-     be parked and looked at. The reference ships the same idea as
-     `window.isDebug`.
+     `#at=index`, `#at=chapter3`, `#at=reserve`, `#at=rules` land straight on a
+     settled scene with no transition, which is how you review a composition
+     without sitting through four seconds of camera work every time. `#debug`
+     exposes the seek so any frame of any clip can be parked and looked at; the
+     reference ships the same idea as `window.isDebug`.
 
-         __stage.scene('chapter'); __stage.chapter(3)
          __stage.seek('index', 92)
+         __stage.scene('chapter'); __stage.chapter(3)
+
+     This is deliberately split in two. Applying a jump needs three things to
+     have happened: the hash parsed, the target scene committed by React, and
+     the key visual plates mounted. The first pass sets React state; the second
+     runs on a later commit, once those elements actually exist. Earlier
+     versions tried to bridge the gap with a microtask and then with rAF, and
+     both landed on elements that were not there yet.
      ------------------------------------------------------------------- */
+  const jump = useRef<string | null>(null);
+
   useEffect(() => {
     const hash = window.location.hash;
-
-    /* `#at=index`, `#at=chapter3`, `#at=reserve`, `#at=rules`.
-
-       Jumps straight to a settled scene with no transition, which is how you
-       review a composition without sitting through four seconds of camera work
-       every time. Nothing here is reachable by normal navigation. */
     const at = hash.startsWith("#at=") ? hash.slice(4) : null;
+
     if (at) {
-      /* eslint-disable react-hooks/set-state-in-effect -- The rule guards
-         against cascading renders. This is a one-shot jump on mount for a QA
-         affordance that is not reachable by normal navigation, and it has to
-         run after mount because the alternative, reading the hash during
-         render, desynchronises the server and client trees. */
+      /* eslint-disable react-hooks/set-state-in-effect -- One-shot jump on
+         mount for a QA affordance that is not reachable by normal navigation.
+         It has to run after mount: reading the hash during render would
+         desynchronise the server and client trees. */
+      jump.current = at;
       setHideUi(false);
 
-      /* Written out rather than parked off another clip. An earlier version
-         seeked the index timeline to borrow its settled key-visual state, which
-         raced with the timelines being built and intermittently left the stage
-         with a correct camera over an invisible key visual. A jump target
-         should state what it wants. */
-      const settledKeyVisual = {
-        "--cut-opacity": 0,
-        "--kv-opacity": 1,
-        "--kv-contrast": 1,
-        "--kv-saturate": 1,
-        "--kv-brightness": 1,
-        "--kv-blur-mask": 1,
-        "--vignette": 0.88,
-        "--aurora-lift": 0.62,
-      };
-
-      if (at === "index") {
-        setScene("index");
-        engine.set({
-          ...settledKeyVisual,
-          "--kv-cam-x": 0,
-          "--kv-cam-y": 0,
-          "--kv-cam-scale": 1,
-          "--spot": 0,
-          "--orn-opacity": 1,
-          "--cta-opacity": 1,
-        });
-      } else if (at.startsWith("chapter")) {
+      if (at.startsWith("chapter")) {
         const n = Math.max(1, Math.min(CHAPTERS.length, Number(at.slice(7)) || 1));
-        const f = CHAPTERS[n - 1].framing;
         setChapterIdx(n - 1);
         setScene("chapter");
-        engine.set({
-          ...settledKeyVisual,
-          "--kv-cam-x": f.x,
-          "--kv-cam-y": f.y,
-          "--kv-cam-scale": f.scale,
-          "--spot-x": f.spotX,
-          "--spot-y": f.spotY,
-          "--aurora-hue": f.hue,
-          "--scrim-flip": f.flip,
-          "--spot": 1,
-          "--chapter-opacity": 1,
-          "--chapter-rise": 0,
-          "--orn-opacity": 0,
-          "--cta-opacity": 0,
-        });
       } else if (at === "reserve" || at === "rules") {
         setScene("reserve");
-        engine.set({
-          ...settledKeyVisual,
-          "--kv-blur-mask": 0.24,
-          "--kv-cam-scale": 1.02,
-          "--spot": 0,
-          "--orn-opacity": 0,
-          "--cta-opacity": 0,
-          "--panel-opacity": 1,
-          "--panel-rise": 0,
-        });
         if (at === "rules") setRulesOpen(true);
+      } else {
+        setScene("index");
       }
       /* eslint-enable react-hooks/set-state-in-effect */
       return;
@@ -185,7 +138,8 @@ export default function Stage() {
         engine.seek(clip, frame),
       set: engine.set,
       scene: (name: SceneName) => setScene(name),
-      chapter: (n: number) => setChapterIdx(Math.max(0, Math.min(CHAPTERS.length - 1, n - 1))),
+      chapter: (n: number) =>
+        setChapterIdx(Math.max(0, Math.min(CHAPTERS.length - 1, n - 1))),
       ui: (visible: boolean) => setHideUi(!visible),
       framings: CHAPTERS.map((c) => c.framing),
     };
@@ -195,6 +149,74 @@ export default function Stage() {
       delete (window as unknown as { __stage?: typeof api }).__stage;
     };
   }, [engine]);
+
+  useEffect(() => {
+    const at = jump.current;
+    if (!at || !keyVisual) return;
+
+    const wanted =
+      at.startsWith("chapter") ? "chapter" : at === "index" ? "index" : "reserve";
+    if (scene !== wanted) return;
+
+    jump.current = null;
+
+    /* Written out rather than parked off another clip. An earlier version
+       seeked the index timeline to borrow its settled state, which raced with
+       the timelines being built and intermittently left a correct camera over
+       an invisible key visual. A jump target should state what it wants. */
+    const settled: [string, string, string | number][] = [
+      [".cut-fill", "opacity", 0],
+      [".kv", "opacity", 1],
+      [".kv-plain", "opacity", 1],
+      [".kv-soft-a", "opacity", 0],
+      [".kv-soft-b", "opacity", 0],
+      [".vignette", "opacity", 0.63],
+      [".aurora", "opacity", 0.62],
+    ];
+
+    if (wanted === "index") {
+      engine.set([
+        ...settled,
+        [".kv-cam", "scale", 1],
+        [".kv-cam", "x", 0],
+        [".kv-cam", "y", 0],
+        [".spotlight", "opacity", 0],
+        [".scene-orn", "opacity", 1],
+        [".scene-cta", "opacity", 1],
+        [".scrim-a", "opacity", 1],
+        [".scrim-bottom", "opacity", 1],
+      ]);
+      return;
+    }
+
+    if (wanted === "chapter") {
+      const f = CHAPTERS[chapterIdx].framing;
+      engine.set([
+        ...settled,
+        [".kv-cam", "x", `${f.x / 100}rem`],
+        [".kv-cam", "y", `${f.y / 100}rem`],
+        [".kv-cam", "scale", f.scale],
+        [".spotlight", "x", `${(f.spotX - 960) / 100}rem`],
+        [".spotlight", "y", `${(f.spotY - 540) / 100}rem`],
+        [".spotlight", "opacity", 1],
+        [".aurora", "--hue", f.hue],
+        [".chapter-copy", "opacity", 1],
+        [".chapter-copy", "y", 0],
+        [f.flip ? ".scrim-b" : ".scrim-a", "opacity", 1],
+      ]);
+      return;
+    }
+
+    engine.set([
+      ...settled,
+      [".kv-cam", "scale", 1.02],
+      [".kv-soft-a", "opacity", 0.76],
+      [".kv-soft-b", "opacity", 0.76],
+      [".spotlight", "opacity", 0],
+      [".panel", "opacity", 1],
+      [".panel", "y", 0],
+    ]);
+  }, [engine, keyVisual, scene, chapterIdx]);
 
   /* ---------------------------------------------------------------------
      Preload. Real bytes, smoothed on the way to the real number so the bar
@@ -326,7 +348,7 @@ export default function Stage() {
     await playCut();
 
     setScene("reserve");
-    engine.set({ "--spot": 0, "--chapter-opacity": 0 });
+    engine.set([[".spotlight", "opacity", 0]]);
     await nextPaint();
 
     await engine.play("reserve", RESERVE_RANGES.in);
@@ -343,7 +365,7 @@ export default function Stage() {
       await playCut();
 
       setScene("reserve");
-      engine.set({ "--spot": 0 });
+      engine.set([[".spotlight", "opacity", 0]]);
       await nextPaint();
 
       await engine.play("reserve", RESERVE_RANGES.in);
@@ -359,7 +381,14 @@ export default function Stage() {
       await playCut();
 
       setScene("index");
-      engine.set({ "--spot": 0, "--kv-cam-x": 0, "--kv-cam-y": 0, "--aurora-hue": 188 });
+      engine.set([
+        [".spotlight", "opacity", 0],
+        [".kv-cam", "x", 0],
+        [".kv-cam", "y", 0],
+        [".aurora", "--hue", 188],
+        [".scrim-a", "opacity", 0],
+        [".scrim-b", "opacity", 0],
+      ]);
       await nextPaint();
 
       await engine.play("index", INDEX_RANGES.in);

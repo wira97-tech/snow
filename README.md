@@ -59,30 +59,35 @@ composition, and it is why there is a full text alternative under `<noscript>`.
 
 `components/stage/engine/clips.ts`
 
-An animation clip is a list of tracks; a track is a property path and a list of
+A clip is a list of tracks; a track is a target, a property and a list of
 segments; a segment is two keyframes and an easing curve.
 
 ```ts
 {
-  prop: "--kv-blur-mask",
+  target: ".kv-soft-a",
+  prop: "opacity",
   at: 20,
   segments: [
-    { start: 0,   end: 70,  from: 0, to: 1, ease: E.arrive },
-    { start: 70,  end: 101, from: 1, to: 1, ease: E.linear },
-    { start: 101, end: 131, from: 1, to: 0, ease: E.inOut  },
+    { start: 0,   end: 46,  from: 1, to: 0, ease: E.arrive },
+    { start: 46,  end: 116, from: 0, to: 0, ease: E.linear },
+    { start: 116, end: 146, from: 0, to: 1, ease: E.inOut  },
   ],
 }
 ```
 
 The reference resolves paths like `kv_eff.material.uniforms.blur.value` against a
-Three.js scene graph. Here the scene graph is a set of CSS custom properties on
-one element, and every visual layer reads them. Same idea: one animated source of
-truth, many readers, and no component owns any timing.
+Three.js scene graph and hands them to a shader. There is no shader here, so a
+track points at a DOM element and animates a property the compositor can carry on
+its own. Only `opacity`, `scale`, `x` and `y` appear in the whole file.
 
 The easing curves are the literal cubic-bezier control points from the
 reference's timeline JSON (`cubic(0.5,0,0.5,1)`, `cubic(0.2775,0,0.75,0.5)`),
 resolved to GSAP `CustomEase`. They come out of an animator's graph editor, which
 is why the motion does not read like a CSS preset.
+
+Timelines are built per play rather than once at mount, because scenes come and
+go and a selector captured at mount would be holding a detached node by the time
+it mattered.
 
 ### 3. A transition is a window into a clip
 
@@ -105,10 +110,13 @@ The `index` clip, ported frame for frame:
 ```
 frame   0    20   40   60   80   100  120
         |----|----|----|----|----|----|
-cut fade      ████████
-grading         ██████████████
-focus sweep       ████████████████
-ornaments            ███████████████
+cut holds ████
+cut clears    ██████████
+key visual     ██████
+grade resolve     ██████████████
+focus sweep A       ██████████
+focus sweep B             ██████████
+ornaments              ███████████████
 button                            ██████
 ```
 
@@ -116,23 +124,37 @@ Nothing waits for the thing before it to finish. The frame never sits still for
 four seconds. Same principle as overlapping action in character animation,
 applied to interface.
 
-Also ported: the grade. `--kv-contrast / --kv-saturate / --kv-brightness` move
-from washed-out and flat back to neutral over 60 frames, which is the reference's
-`colorCSB` uniform in CSS filter terms. Animating the grade, not just position
-and opacity, is most of what makes it read as cinema rather than as CSS.
+Note the first two rows. The fill holds fully opaque for eight frames after the
+scene swaps, so the composition underneath is exchanged behind a solid frame and
+the key visual is only ever seen emerging from it. Reveal the artwork any earlier
+and the click stops feeling like it caused anything.
 
-### 5. The rack focus is a mask, not a blur
+### 5. Everything that moves is a plate
 
-`.kv-blur` in `app/globals.css`
+`components/stage/layers/Backdrop.tsx`
 
-A defocused copy of the key visual sits above the sharp one and is revealed
-through a gradient mask, so what animates is the mask position. There is no
-`filter: blur()` anywhere: the soft copy is a **480 x 270 bitmap** the GPU
-upscales, which produces the same read for 8 KB. Animating a real blur radius
-across a full-bleed image is the most expensive thing this page could do.
+The key visual is four copies of the same artwork, stacked, and the only thing
+that ever animates is their opacity:
 
-The same mask drives the defocus-through-a-camera-move on chapter transitions.
-Without it a camera move reads as a CSS translate; with it, it reads as a lens.
+| plate | what it is | what it does |
+|---|---|---|
+| `kv-graded` | sharp, **static** grade filter | always on, the floor |
+| `kv-plain` | sharp, no filter | fades in, so the grade resolves |
+| `kv-soft-a` | pre-blurred, **static** mask, left | fades out first |
+| `kv-soft-b` | pre-blurred, **static** mask, right | fades out second |
+
+The obvious way to write this is one plate with `filter` and `mask-image`
+animated, which is what the first version did. It re-rasterised two million
+pixels on every frame of a four second shot and stuttered on anything without a
+generous GPU. Both effects are now produced by crossfading finished rasters, and
+retiring the two masked halves on a stagger sweeps focus across the frame using
+nothing but opacity.
+
+The soft plates are a 480 x 270 bitmap the GPU upscales. There is no
+`filter: blur()` anywhere in this project.
+
+The same rule applies to the key light: an oversized plate with a soft hole in
+it, moved by `transform`, rather than a radial gradient whose position animates.
 
 ---
 
@@ -145,8 +167,9 @@ its scrim mirror to the opposite edge at the midpoint, during the frames where
 the old caption has gone and the new one has not arrived. The swap is never seen.
 
 **Scrims are tied to the copy they serve.** The artwork is brightest exactly
-where the type sits. Each scrim reads the same variable as the text above it, so
-it arrives and leaves with the copy instead of sitting there as permanent grime.
+where the type sits. Each scrim is faded by the same track as the text above it,
+so it arrives and leaves with the copy instead of sitting there as permanent
+grime. There are two of them, one per edge, crossfaded rather than rotated.
 
 **The chrome hides before the camera moves.** Every transition is: hide the DOM
 chrome, wait out its 300ms CSS fade, then move the stage. HTML does not travel
@@ -192,6 +215,32 @@ __stage.chapter(3)
 
 `#at=` jumps are self-contained: they write the state they want rather than
 parking another clip to borrow it.
+
+---
+
+## Performance
+
+The whole page is a rule: **every raster is produced once.** Filters, masks and
+gradients are static; the engine only ever changes `opacity` and `transform`.
+
+Things that are deliberately *not* here, each of which was in an earlier version
+and each of which cost real frames:
+
+- an animated `filter` on a full-bleed image (grade)
+- an animated `mask-image` on a full-bleed image (focus)
+- an animated radial-gradient position (key light)
+- a rotating gradient angle (scrim)
+- `mix-blend-mode` plus a 25px blur on an infinitely animating layer (aurora)
+- six `backdrop-filter` elements in permanently mounted chrome
+- ~25 animated CSS custom properties on the stage root, which invalidate
+  inherited style for the entire subtree on every frame
+- a `getComputedStyle` read on the root in a permanent `requestAnimationFrame`
+  loop (the streak canvas now reads a property off itself, and only while a cut
+  is actually running)
+
+Measured over a full click-through of the loading exit, the cut and the four
+second index reveal: median frame 16.7ms, p99 16.8ms, one frame over 20ms out of
+554.
 
 ---
 

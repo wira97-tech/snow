@@ -32,11 +32,7 @@ export function ChapterScene({
   return (
     <section className="layer" style={{ zIndex: Z.scene }}>
       <div
-        className={`absolute top-292 w-760 ${right ? "right-150 text-right" : "left-150"}`}
-        style={{
-          opacity: "var(--chapter-opacity)",
-          transform: "translate3d(0, calc(var(--chapter-rise) * 0.01rem), 0)",
-        }}
+        className={`chapter-copy absolute top-292 w-760 ${right ? "right-150 text-right" : "left-150"}`}
       >
         <div
           className={`flex items-baseline gap-20 ${right ? "flex-row-reverse" : ""}`}
@@ -65,8 +61,8 @@ export function ChapterScene({
         onClick={onAdvance}
         disabled={busy}
         aria-label={isLast ? CHAPTER_COPY.finish : CHAPTER_COPY.advance}
-        className="bevel absolute bottom-124 right-150 grid size-112 place-items-center bg-ink-950/78 text-paper frost-edge transition-[background-color,transform] duration-200 hover:bg-accent hover:text-ink-950 active:translate-y-1 disabled:opacity-40"
-        style={{ opacity: "var(--chapter-opacity)", pointerEvents: "auto" }}
+        className="chapter-copy bevel absolute bottom-124 right-150 grid size-112 place-items-center bg-ink-950/78 text-paper frost-edge transition-[background-color] duration-200 hover:bg-accent hover:text-ink-950 disabled:opacity-40"
+        style={{ pointerEvents: "auto" }}
       >
         <CaretRight size={40} weight="bold" />
         <span
@@ -77,8 +73,7 @@ export function ChapterScene({
 
       {/* Chapter position. Six pips, one per member of the court. */}
       <div
-        className="absolute inset-x-0 bottom-170 flex items-center justify-center gap-10"
-        style={{ opacity: "var(--chapter-opacity)" }}
+        className="chapter-copy absolute inset-x-0 bottom-170 flex items-center justify-center gap-10"
         aria-hidden
       >
         {CHAPTERS.map((c) => (
@@ -97,8 +92,8 @@ export function ChapterScene({
       <button
         type="button"
         onClick={onSkip}
-        className="absolute bottom-166 left-150 text-caption text-paper-dim underline-offset-4 transition-colors hover:text-accent hover:underline"
-        style={{ opacity: "var(--chapter-opacity)", pointerEvents: "auto" }}
+        className="chapter-copy absolute bottom-166 left-150 text-caption text-paper-dim underline-offset-4 transition-colors hover:text-accent hover:underline"
+        style={{ pointerEvents: "auto" }}
       >
         {CHAPTER_COPY.skip}
       </button>

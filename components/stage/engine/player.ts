@@ -29,10 +29,14 @@ function resolveEase(id?: string): string {
 /* ---------------------------------------------------------------------------
    Clip -> GSAP timeline.
 
-   Every segment becomes a fromTo on the stage root, positioned at its absolute
-   frame. `immediateRender: false` matters: without it GSAP would apply the last
-   registered `from` value the moment the timeline is built, and the stage would
-   flash whatever the final track happens to be.
+   Targets are resolved against the DOM as it is right now, which is why
+   timelines are built per play rather than once at mount: scenes come and go,
+   and a selector captured at mount would be pointing at a detached node by the
+   time it mattered. Building a few dozen tweens costs well under a millisecond.
+
+   `immediateRender: false` matters. Without it GSAP applies the last registered
+   `from` value the moment the timeline is built, and the stage flashes whatever
+   track happens to be declared last.
    ------------------------------------------------------------------------- */
 export function buildTimeline(
   clip: Clip,
@@ -42,24 +46,31 @@ export function buildTimeline(
   const tl = gsap.timeline({ paused: true, smoothChildTiming: true });
 
   for (const track of clip.tracks) {
+    const target =
+      track.target === "root"
+        ? [root]
+        : Array.from(root.querySelectorAll<HTMLElement>(track.target));
+    /* A scene that is not mounted simply has no tracks this pass. A selector
+       may match several elements, which is how the chapter caption and its
+       three controls fade as one. */
+    if (!target.length) continue;
+
     const unit = track.unit ?? "";
     for (const seg of track.segments) {
       const duration = Math.max((seg.end - seg.start) / FPS, 1 / FPS);
       tl.fromTo(
-        root,
-        { [track.prop]: `${seg.from}${unit}` },
+        target,
+        { [track.prop]: unit ? `${seg.from}${unit}` : seg.from },
         {
-          [track.prop]: `${seg.to}${unit}`,
+          [track.prop]: unit ? `${seg.to}${unit}` : seg.to,
           duration,
           ease: resolveEase(seg.ease),
-          /* Without this the last registered `from` value is applied the moment
-             the timeline is built, and the stage flashes whatever track happens
-             to be declared last. */
           immediateRender: false,
-          /* GSAP defers a tween's first render to the end of the tick. That is
-             a good default and a bad one here: a seek has to land its values
-             synchronously, or a parked frame renders as the state before it. */
+          /* GSAP defers a tween's first render to the end of the tick. Good
+             default, wrong here: a seek has to land its values synchronously or
+             a parked frame renders as the state before it. */
           lazy: false,
+          overwrite: false,
         },
         (track.at + seg.start) / FPS,
       );
@@ -78,8 +89,8 @@ export function buildTimeline(
 /* ---------------------------------------------------------------------------
    The scrub.
 
-   This is the whole mechanic the reference is built on. A clip is authored once
-   as a continuous shot; a transition is a *window* into it. `transitionIn` and
+   This is the mechanic the reference is built on. A clip is authored once as a
+   continuous shot; a transition is a *window* into it. `transitionIn` and
    `transitionOut` are the same 171 frames viewed through two different ranges,
    which is why the exit is a free, exact mirror of the entrance.
    ------------------------------------------------------------------------- */
@@ -92,7 +103,7 @@ export function playRange(
 
   /* Reduced motion lands on the end frame and returns immediately. Not "a very
      short tween": a reduced-motion user should not be made to wait a tick per
-     transition for a page that is mostly transitions. */
+     transition on a page that is mostly transitions. */
   if (opts.instant) {
     seekFrame(tl, to);
     return Promise.resolve();
@@ -108,15 +119,9 @@ export function playRange(
   });
 }
 
-/** Park a timeline on an exact frame, synchronously.
-
-    `pause(time)` moves the playhead and leaves the render to the next tick.
-    `seek()` renders on the spot, which is what both the reduced-motion path and
-    the `#at=` jump targets need. */
+/** Park a timeline on an exact frame, synchronously. */
 export function seekFrame(tl: gsap.core.Timeline, frame: number) {
   gsap.killTweensOf(tl);
   tl.pause();
   tl.seek(frame / FPS, false);
 }
-
-export const frames = (n: number) => n / FPS;

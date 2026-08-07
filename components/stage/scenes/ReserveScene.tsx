@@ -35,12 +35,8 @@ export function ReserveScene({
   return (
     <section className="layer grid place-items-center" style={{ zIndex: Z.scene }}>
       <div
-        className="bevel relative w-1300 bg-ink-950/72 px-72 py-56 frost-edge backdrop-blur-[6px]"
-        style={{
-          opacity: "var(--panel-opacity)",
-          transform: "translate3d(0, calc(var(--panel-rise) * 0.01rem), 0)",
-          pointerEvents: "auto",
-        }}
+        className="panel bevel relative w-1300 bg-ink-950/72 px-72 py-56 frost-edge backdrop-blur-[6px]"
+        style={{ pointerEvents: "auto" }}
       >
         <div className="flex items-end justify-between gap-40">
           <h2 className="display-ital text-head text-paper">{RESERVE_COPY.title}</h2>
