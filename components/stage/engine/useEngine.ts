@@ -50,16 +50,37 @@ export function useEngine(
 
   const onCue = useCallback((cue: CueName) => audio.play(cue), []);
 
+  /* The scrub that is currently in flight.
+   *
+   * Timelines are built per play, which means starting a new one does *not*
+   * stop the previous one: they are different objects, and `killTweensOf` on
+   * the new one leaves the old scrub running. Two clips then write the same
+   * properties on the same elements at the same time and the last writer of
+   * each frame wins, which looks exactly like stutter.
+   *
+   * It is not a hypothetical. The loading bar's fade-out and its own fade-in
+   * ran concurrently for half a second, and the bar stayed on screen sitting on
+   * top of the slogan that was supposed to replace it. */
+  const active = useRef<gsap.core.Timeline | null>(null);
+
   const run = useCallback(
     async (clip: Clip, range: Range) => {
       const root = rootRef.current;
       if (!root) return;
 
+      if (active.current) {
+        gsap.killTweensOf(active.current);
+        active.current.kill();
+        active.current = null;
+      }
+
       const tl = buildTimeline(clip, root, onCue);
+      active.current = tl;
       try {
         await playRange(tl, range, { instant: reducedRef.current });
       } finally {
         tl.kill();
+        if (active.current === tl) active.current = null;
       }
     },
     [rootRef, onCue],

@@ -266,6 +266,25 @@ second index reveal: 551 frames, median 16.7ms, **max 16.9ms, zero frames over
 20ms**. Across a longer run that also walks three chapters: 1930 frames, six over
 33ms, none over 100ms, zero long tasks.
 
+### One clip at a time
+
+Timelines are built per play, which means starting a new one does not stop the
+previous one: they are different objects. The engine tracks the scrub in flight
+and kills it before starting another. Without that, two clips write the same
+properties on the same elements on the same frame and the last writer of each
+frame wins, which looks exactly like stutter and is not.
+
+It is also how the loading bar ended up sitting on top of the slogan meant to
+replace it: its fade-out and its own fade-in were running at once.
+
+### One track per target and property
+
+A track owns one property on one target for the whole clip, and its segments
+become a single GSAP tween with keyframes. Splitting a fade-in and a fade-out
+into two tracks, or letting one segment become one tween each, puts several
+tweens in charge of the same value and the winner is whichever GSAP renders
+last.  warns in development if a clip breaks this.
+
 ### Measuring on your own machine
 
 Performance here is a property of the GPU, not of the code. Open any scene with

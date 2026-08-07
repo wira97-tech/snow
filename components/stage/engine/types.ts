@@ -31,6 +31,14 @@ export type Segment = {
   ease?: string;
 };
 
+/**
+ * A track owns one property on one target for the whole clip.
+ *
+ * That is a rule, not a convention. Two tracks writing the same property of the
+ * same element produce overlapping tweens, and which one wins is whichever GSAP
+ * renders last. Put every beat in one track and use hold segments (`from` equal
+ * to `to`) for the gaps between them.
+ */
 export type Track = {
   /**
    * CSS selector, resolved inside the stage at build time. `"root"` targets the

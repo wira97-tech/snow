@@ -42,29 +42,38 @@ export const LOADING: Clip = {
       target: ".load-mark",
       prop: "scale",
       at: 4,
-      segments: [{ start: 0, end: 52, from: 1.09, to: 1, ease: E.camera }],
+      segments: [
+        { start: 0, end: 52, from: 1.09, to: 1, ease: E.camera },
+        { start: 52, end: 126, from: 1, to: 1, ease: E.linear },
+        { start: 126, end: 152, from: 1, to: 1.14, ease: E.fall },
+      ],
     },
     fade(".load-rule", 22, [{ start: 0, end: 26, from: 0, to: 1, ease: E.inOut }]),
-    fade(".load-bar", 28, [{ start: 0, end: 22, from: 0, to: 1, ease: E.inOut }]),
+
+    /* The bar arrives, holds while the download runs, then retires.
+
+       All three beats belong to one track. Two tracks writing `opacity` on the
+       same element fight, and the loser is whichever GSAP renders first: an
+       earlier version split the arrival and the retirement into separate tracks
+       and the bar simply never went away, sitting on top of the slogan that
+       replaced it. One track per target and property, always. */
+    fade(".load-bar", 28, [
+      { start: 0, end: 22, from: 0, to: 1, ease: E.inOut },
+      { start: 22, end: 26, from: 1, to: 1, ease: E.linear },
+      { start: 26, end: 42, from: 1, to: 0, ease: E.linear },
+    ]),
 
     /* Slogan beat. Plays once the bar has visibly reached 100.
 
-       This is the one handoff on the page that is sequential rather than
-       overlapped: the bar and the slogan occupy the same line, and two pieces
-       of legible text crossfading in the same spot reads as a bug rather than
-       as choreography. Everything else here overlaps. */
-    fade(".load-bar", 54, [{ start: 0, end: 16, from: 1, to: 0, ease: E.linear }]),
+       The one handoff on this page that is sequential rather than overlapped:
+       the bar and the slogan occupy the same slot, and two pieces of legible
+       text crossfading in the same spot reads as a bug rather than as
+       choreography. The bar is fully gone at frame 70; the slogan starts at 72. */
     fade(".load-slogan", 72, [{ start: 0, end: 30, from: 0, to: 1, ease: E.arrive }]),
     fade(".load-cta", 92, [{ start: 0, end: 24, from: 0, to: 1, ease: E.inOut }]),
 
     /* Exit. */
     fade(".load-root", 130, [{ start: 0, end: 24, from: 1, to: 0, ease: E.linear }]),
-    {
-      target: ".load-mark",
-      prop: "scale",
-      at: 130,
-      segments: [{ start: 0, end: 26, from: 1, to: 1.14, ease: E.fall }],
-    },
   ],
 };
 

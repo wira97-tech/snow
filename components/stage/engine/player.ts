@@ -45,6 +45,25 @@ export function buildTimeline(
 ): gsap.core.Timeline {
   const tl = gsap.timeline({ paused: true, smoothChildTiming: true });
 
+  /* One track per target and property. Two tracks writing the same property
+     produce overlapping tweens and the winner is whichever GSAP renders last,
+     which is a silent, layout-shaped bug: the loading bar once refused to leave
+     and sat on top of the slogan replacing it. Caught here in development
+     rather than in a screenshot. */
+  if (process.env.NODE_ENV !== "production") {
+    const seen = new Set<string>();
+    for (const track of clip.tracks) {
+      const key = `${track.target}::${track.prop}`;
+      if (seen.has(key)) {
+        console.warn(
+          `[clip:${clip.name}] two tracks write ${track.prop} on ${track.target}. ` +
+            `Merge them into one track with hold segments.`,
+        );
+      }
+      seen.add(key);
+    }
+  }
+
   for (const track of clip.tracks) {
     const target =
       track.target === "root"
@@ -56,25 +75,56 @@ export function buildTimeline(
     if (!target.length) continue;
 
     const unit = track.unit ?? "";
-    for (const seg of track.segments) {
-      const duration = Math.max((seg.end - seg.start) / FPS, 1 / FPS);
-      tl.fromTo(
-        target,
-        { [track.prop]: unit ? `${seg.from}${unit}` : seg.from },
-        {
-          [track.prop]: unit ? `${seg.to}${unit}` : seg.to,
-          duration,
-          ease: resolveEase(seg.ease),
-          immediateRender: false,
-          /* GSAP defers a tween's first render to the end of the tick. Good
-             default, wrong here: a seek has to land its values synchronously or
-             a parked frame renders as the state before it. */
-          lazy: false,
-          overwrite: false,
-        },
-        (track.at + seg.start) / FPS,
-      );
+    const v = (n: number) => (unit ? `${n}${unit}` : n);
+
+    /* One tween per track, expressed as keyframes.
+     *
+     * The segments used to become one `fromTo` each, which looks equivalent and
+     * is not: several tweens then own the same property of the same element,
+     * and at any playhead past all of them GSAP re-applies every end value in
+     * an order that is its business rather than ours. The loading bar's "fade
+     * out" lost to its own earlier "fade in" and the bar never left the screen.
+     *
+     * Gaps between segments become holds, and a discontinuity between one
+     * segment's `to` and the next one's `from` becomes a zero-duration step, so
+     * the authored data still reads exactly as written. */
+    const segments = [...track.segments].sort((a, b) => a.start - b.start);
+    const keyframes: Record<string, unknown>[] = [
+      { [track.prop]: v(segments[0].from), duration: 0 },
+    ];
+
+    let cursor = segments[0].start;
+    let current = segments[0].from;
+
+    for (const seg of segments) {
+      if (seg.start > cursor) {
+        keyframes.push({ [track.prop]: v(current), duration: (seg.start - cursor) / FPS });
+      }
+      if (seg.from !== current) {
+        keyframes.push({ [track.prop]: v(seg.from), duration: 0 });
+      }
+      keyframes.push({
+        [track.prop]: v(seg.to),
+        duration: Math.max((seg.end - seg.start) / FPS, 1 / FPS),
+        ease: resolveEase(seg.ease),
+      });
+      cursor = seg.end;
+      current = seg.to;
     }
+
+    tl.to(
+      target,
+      {
+        keyframes,
+        immediateRender: false,
+        /* GSAP defers a tween's first render to the end of the tick. Good
+           default, wrong here: a seek has to land its values synchronously or a
+           parked frame renders as the state before it. */
+        lazy: false,
+        overwrite: false,
+      },
+      (track.at + segments[0].start) / FPS,
+    );
   }
 
   if (onCue) {

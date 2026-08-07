@@ -40,7 +40,7 @@ export function LoadingScene({
     >
       {/* Wordmark */}
       <div
-        className="load-mark absolute inset-x-0 top-286 flex flex-col items-center"
+        className="load-mark absolute inset-x-0 top-268 flex flex-col items-center"
       >
         <h1 className="display-ital text-hero text-paper drop-shadow-[0_0.05rem_0.3rem_rgba(3,12,24,0.9)]">
           {EVENT.wordmark.join(" ")}
@@ -49,13 +49,13 @@ export function LoadingScene({
       </div>
 
       <div
-        className="load-rule absolute inset-x-0 top-524 mx-auto h-px w-660 bg-gradient-to-r from-transparent via-accent/70 to-transparent"
+        className="load-rule absolute inset-x-0 top-496 mx-auto h-px w-660 bg-gradient-to-r from-transparent via-accent/70 to-transparent"
         aria-hidden
       />
 
       {/* Progress. Retires at frame 54, exactly where the slogan arrives. */}
       <div
-        className="load-bar absolute inset-x-0 top-580 mx-auto flex w-660 flex-col gap-14"
+        className="load-bar absolute inset-x-0 top-552 mx-auto flex w-660 flex-col gap-14"
       >
         <div className="flex items-baseline justify-between">
           <span className="text-caption text-paper-dim">{LOADING_COPY.preparing}</span>
@@ -81,14 +81,14 @@ export function LoadingScene({
 
       {/* Slogan beat */}
       <div
-        className="load-slogan pointer-events-none absolute inset-x-0 top-586 flex flex-col items-center gap-16 text-center"
+        className="load-slogan pointer-events-none absolute inset-x-0 top-536 flex flex-col items-center gap-16 text-center"
       >
         <p className="text-lead text-paper">{LOADING_COPY.slogan}</p>
         <p className="text-body text-paper-dim">{LOADING_COPY.detail}</p>
       </div>
 
       <div
-        className="load-cta absolute inset-x-0 top-716 flex flex-col items-center gap-24"
+        className="load-cta absolute inset-x-0 top-664 flex flex-col items-center gap-24"
         style={{ pointerEvents: complete ? "auto" : "none" }}
       >
         <Button onClick={onEnter} disabled={!complete}>
