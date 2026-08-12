@@ -1,33 +1,35 @@
 "use client";
 
-import { Check } from "@phosphor-icons/react/dist/ssr";
-import { Button } from "@/components/ui/Button";
-import { EVENT, INDEX_COPY, LOADING_COPY } from "@/lib/content";
+import { Emblem } from "@/components/ui/Emblem";
+import { EVENT, LOADING_COPY } from "@/lib/content";
 import { Z } from "@/lib/layers";
 
 /**
- * Preload.
+ * Preload, in two beats.
  *
- * The bar tracks real bytes off the wire (lib/preload.ts). Everything around it
- * is choreographed by the `loading` clip, which is why the wordmark, the rule
- * and the bar chrome arrive on three separate beats instead of together.
+ *   1  the crest, a rule, the bar, and one line under it
+ *   2  the crest retires, the wordmark arrives, and the whole frame becomes the
+ *      button
+ *
+ * The wordmark is deliberately absent from the first beat. A loading screen that
+ * already shows you the title has nothing left to give you when it finishes.
+ *
+ * The second beat has no button because the reference has no button: the target
+ * is the frame. That is also why the hint reads "click anywhere" rather than
+ * naming a control that is not there.
  *
  * Layout is absolute at design coordinates, the same way the reference lays out
- * every one of its scenes. On a fixed stage that is not laziness, it is the
- * only way to hit a mark: `top-560` is 560px at 1920 x 1080 and stays there.
+ * every scene. On a fixed stage that is not laziness, it is the only way to hit
+ * a mark: `top-760` is 760px at 1920 x 1080 and stays there.
  */
 export function LoadingScene({
   progress,
   complete,
-  consent,
-  onConsent,
-  onEnter,
+  onContinue,
 }: {
   progress: number;
   complete: boolean;
-  consent: boolean;
-  onConsent: () => void;
-  onEnter: () => void;
+  onContinue: () => void;
 }) {
   const pct = Math.round(progress * 100);
 
@@ -38,25 +40,17 @@ export function LoadingScene({
       aria-live="polite"
       aria-busy={!complete}
     >
-      {/* Wordmark */}
-      <div
-        className="load-mark absolute inset-x-0 top-268 flex flex-col items-center"
-      >
-        <h1 className="display-ital text-hero text-paper drop-shadow-[0_0.05rem_0.3rem_rgba(3,12,24,0.9)]">
-          {EVENT.wordmark.join(" ")}
-        </h1>
-        <p className="label -mt-10 text-accent">{EVENT.wordmarkTail}</p>
+      {/* Beat one */}
+      <div className="load-crest absolute inset-x-0 top-240 flex justify-center">
+        <Emblem className="size-380 text-accent/85 drop-shadow-[0_0_0.4rem_color-mix(in_oklab,var(--color-accent)_45%,transparent)]" />
       </div>
 
       <div
-        className="load-rule absolute inset-x-0 top-496 mx-auto h-px w-660 bg-gradient-to-r from-transparent via-accent/70 to-transparent"
+        className="load-rule absolute inset-x-0 top-700 mx-auto h-px w-760 bg-gradient-to-r from-transparent via-accent/60 to-transparent"
         aria-hidden
       />
 
-      {/* Progress. Retires at frame 54, exactly where the slogan arrives. */}
-      <div
-        className="load-bar absolute inset-x-0 top-552 mx-auto flex w-660 flex-col gap-14"
-      >
+      <div className="load-bar absolute inset-x-0 top-748 mx-auto flex w-760 flex-col gap-14">
         <div className="flex items-baseline justify-between">
           <span className="text-caption text-paper-dim">{LOADING_COPY.preparing}</span>
           <span className="font-mono text-caption tabular-nums text-accent">
@@ -79,48 +73,31 @@ export function LoadingScene({
         </div>
       </div>
 
-      {/* Slogan beat */}
-      <div
-        className="load-slogan pointer-events-none absolute inset-x-0 top-536 flex flex-col items-center gap-16 text-center"
-      >
-        <p className="text-lead text-paper">{LOADING_COPY.slogan}</p>
-        <p className="text-body text-paper-dim">{LOADING_COPY.detail}</p>
+      <p className="load-tagline absolute inset-x-0 top-836 text-center text-body text-paper-dim">
+        {LOADING_COPY.tagline}
+      </p>
+
+      {/* Beat two */}
+      <div className="load-title absolute inset-x-0 top-330 flex flex-col items-center">
+        <h1 className="display-ital text-hero text-paper drop-shadow-[0_0.05rem_0.3rem_rgba(3,12,24,0.9)]">
+          {EVENT.wordmark.join(" ")}
+        </h1>
+        <p className="label -mt-10 text-accent">{EVENT.wordmarkTail}</p>
       </div>
 
-      <div
-        className="load-cta absolute inset-x-0 top-664 flex flex-col items-center gap-24"
+      {/* The frame is the control. A button here would be a smaller target and
+          a worse one: there is exactly one thing to do on this screen. */}
+      <button
+        type="button"
+        onClick={onContinue}
+        disabled={!complete}
+        className="load-continue absolute inset-0 grid cursor-pointer place-items-end pb-190 text-center"
         style={{ pointerEvents: complete ? "auto" : "none" }}
       >
-        <Button onClick={onEnter} disabled={!complete}>
-          {LOADING_COPY.enter}
-        </Button>
-
-        <label className="flex max-w-900 cursor-pointer items-center gap-12 text-caption text-paper-dim transition-colors hover:text-paper">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={onConsent}
-            autoComplete="off"
-            className="sr-only"
-          />
-          {/* Styled from React state rather than from `peer-checked`. Chrome
-              restores form control state across reloads, and a box that looks
-              ticked while the app thinks it is not is worse than no styling. */}
-          <span
-            aria-hidden
-            className={`bevel-sm grid size-26 shrink-0 place-items-center frost-edge transition-colors ${
-              consent ? "bg-accent" : "bg-ink-950/70"
-            }`}
-          >
-            <Check
-              size={17}
-              weight="bold"
-              className={consent ? "text-ink-950" : "text-transparent"}
-            />
-          </span>
-          {INDEX_COPY.consent}
-        </label>
-      </div>
+        <span className="w-full text-lead text-paper motion-safe:animate-[breathe_3.2s_ease-in-out_infinite]">
+          {LOADING_COPY.continue}
+        </span>
+      </button>
     </section>
   );
 }

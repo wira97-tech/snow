@@ -2,18 +2,18 @@
 
 import { gsap } from "gsap";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { CUT, INDEX, LOADING, RESERVE, buildChapterClip, type Framing } from "./clips";
+import { CLOSING, CUT, INDEX, LOADING, buildChapterClip, type Framing } from "./clips";
 import { buildTimeline, playRange, seekFrame } from "./player";
 import { audio } from "./audio";
 import type { Clip, CueName, Range } from "./types";
 
-export type ClipName = "loading" | "index" | "cut" | "reserve";
+export type ClipName = "loading" | "index" | "cut" | "closing";
 
 const CLIPS: Record<ClipName, Clip> = {
   loading: LOADING,
   index: INDEX,
   cut: CUT,
-  reserve: RESERVE,
+  closing: CLOSING,
 };
 
 export type Engine = {

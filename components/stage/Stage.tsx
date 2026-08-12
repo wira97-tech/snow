@@ -8,12 +8,12 @@ import { Snowfall } from "./layers/Snowfall";
 import { ChapterScene } from "./scenes/ChapterScene";
 import { IndexScene } from "./scenes/IndexScene";
 import { LoadingScene } from "./scenes/LoadingScene";
-import { ReserveScene } from "./scenes/ReserveScene";
+import { ClosingScene } from "./scenes/ClosingScene";
 import {
   CUT_RANGES,
   INDEX_RANGES,
   LOADING_RANGES,
-  RESERVE_RANGES,
+  CLOSING_RANGES,
 } from "./engine/clips";
 import { audio } from "./engine/audio";
 import { usePrefersReducedMotion, useEngine } from "./engine/useEngine";
@@ -23,15 +23,13 @@ import { TopBar, LegalFooter } from "@/components/ui/Chrome";
 import {
   CHAPTERS,
   EVENT,
-  INDEX_COPY,
   NEUTRAL_FRAMING,
-  RESERVE_COPY,
-  RULES,
+  ABOUT,
 } from "@/lib/content";
 import { Z } from "@/lib/layers";
 import { pickKeyVisual, runPreload } from "@/lib/preload";
 
-type SceneName = "loading" | "index" | "chapter" | "reserve";
+type SceneName = "loading" | "index" | "chapter" | "closing";
 
 const UI_FADE_MS = 300; // must match .ui-fade in globals.css
 
@@ -49,8 +47,7 @@ export default function Stage() {
   const [keyVisual, setKeyVisual] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [reserved, setReserved] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [hideUi, setHideUi] = useState(true);
@@ -88,7 +85,7 @@ export default function Stage() {
   /* ---------------------------------------------------------------------
      Jump targets and the debug hook.
 
-     `#at=index`, `#at=chapter3`, `#at=reserve`, `#at=rules` land straight on a
+     `#at=index`, `#at=chapter3`, `#at=closing`, `#at=rules` land straight on a
      settled scene with no transition, which is how you review a composition
      without sitting through four seconds of camera work every time. `#debug`
      exposes the seek so any frame of any clip can be parked and looked at; the
@@ -122,8 +119,8 @@ export default function Stage() {
         const n = Math.max(1, Math.min(CHAPTERS.length, Number(at.slice(7)) || 1));
         setChapterIdx(n - 1);
         setScene("chapter");
-      } else if (at === "reserve" || at === "rules") {
-        setScene("reserve");
+      } else if (at === "closing" || at === "rules") {
+        setScene("closing");
         if (at === "rules") setRulesOpen(true);
       } else {
         setScene("index");
@@ -156,7 +153,7 @@ export default function Stage() {
     if (!at || !keyVisual) return;
 
     const wanted =
-      at.startsWith("chapter") ? "chapter" : at === "index" ? "index" : "reserve";
+      at.startsWith("chapter") ? "chapter" : at === "index" ? "index" : "closing";
     if (scene !== wanted) return;
 
     jump.current = null;
@@ -262,16 +259,22 @@ export default function Stage() {
     };
   }, []);
 
-  /* Opening beat: wordmark, rule, bar. Runs as soon as the stage exists. */
+  /* Beat one: the crest, the rule, the bar, the line under it. */
   useEffect(() => {
-    void engine.play("loading", LOADING_RANGES.in);
+    void engine.play("loading", LOADING_RANGES.in).then(() => setOpened(true));
   }, [engine]);
 
-  /* Preload finished: the bar retires and the slogan takes its place. */
+  /* Beat two: the crest retires and the wordmark arrives.
+   *
+   * Gated on the opening beat having finished, not only on the bytes. Over a
+   * real network the download is the slow part and this never matters; on
+   * localhost the assets land in under a second and the first beat would be
+   * skipped entirely, which is both a worse arrival and impossible to review.
+   * The floor is the choreography's own length, not an invented delay. */
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !opened) return;
     void engine.play("loading", LOADING_RANGES.banner);
-  }, [ready, engine]);
+  }, [ready, opened, engine]);
 
   useEffect(() => {
     if (!toast) return;
@@ -290,10 +293,7 @@ export default function Stage() {
 
   const enterHall = () =>
     guard(async () => {
-      if (!consent) {
-        setToast(INDEX_COPY.consentWarning);
-        return;
-      }
+      setHideUi(true);
       await engine.play("loading", LOADING_RANGES.out);
       await playCut();
 
@@ -345,28 +345,29 @@ export default function Stage() {
     await wait(UI_FADE_MS);
     await playCut();
 
-    setScene("reserve");
+    setScene("closing");
     engine.set([[".spotlight", "opacity", 0]]);
     await nextPaint();
 
-    await engine.play("reserve", RESERVE_RANGES.in);
+    await engine.play("closing", CLOSING_RANGES.in);
     setHideUi(false);
   };
 
   const skipAudience = () => guard(closeAudience);
 
-  const toReserve = () =>
+  /** Straight back to the first of the six, from the closing card. */
+  const walkAgain = () =>
     guard(async () => {
       setHideUi(true);
       await wait(UI_FADE_MS);
-      await engine.play("index", INDEX_RANGES.out);
+      await engine.play("closing", CLOSING_RANGES.out);
       await playCut();
 
-      setScene("reserve");
-      engine.set([[".spotlight", "opacity", 0]]);
+      setChapterIdx(0);
+      setScene("chapter");
       await nextPaint();
 
-      await engine.play("reserve", RESERVE_RANGES.in);
+      await engine.playChapter(NEUTRAL_FRAMING, CHAPTERS[0].framing, "enter");
       setHideUi(false);
     });
 
@@ -375,7 +376,7 @@ export default function Stage() {
       setHideUi(true);
       await wait(UI_FADE_MS);
 
-      if (scene === "reserve") await engine.play("reserve", RESERVE_RANGES.out);
+      if (scene === "closing") await engine.play("closing", CLOSING_RANGES.out);
       await playCut();
 
       setScene("index");
@@ -407,16 +408,10 @@ export default function Stage() {
         return;
       }
       await navigator.clipboard.writeText(url);
-      setToast("Invite link copied.");
+      setToast("Link copied.");
     } catch {
       setToast("Could not open the share sheet. Copy the address bar instead.");
     }
-  };
-
-  const reserve = () => {
-    setReserved(true);
-    audio.play("chime");
-    setToast(RESERVE_COPY.ctaDone);
   };
 
   return (
@@ -427,16 +422,10 @@ export default function Stage() {
       <Snowfall active={scene !== "loading"} reduced={reduced} />
 
       {scene === "loading" ? (
-        <LoadingScene
-          progress={progress}
-          complete={ready}
-          consent={consent}
-          onConsent={() => setConsent((c) => !c)}
-          onEnter={enterHall}
-        />
+        <LoadingScene progress={progress} complete={ready} onContinue={enterHall} />
       ) : null}
 
-      {scene === "index" ? <IndexScene onBegin={beginAudience} onReserve={toReserve} /> : null}
+      {scene === "index" ? <IndexScene onBegin={beginAudience} /> : null}
 
       {scene === "chapter" ? (
         <ChapterScene
@@ -447,19 +436,14 @@ export default function Stage() {
         />
       ) : null}
 
-      {scene === "reserve" ? (
-        <ReserveScene
-          keyVisual={keyVisual}
-          reserved={reserved}
-          onReserve={reserve}
-          onShare={share}
-        />
+      {scene === "closing" ? (
+        <ClosingScene onAgain={walkAgain} onHall={backToHall} onShare={share} />
       ) : null}
 
       <TopBar
         hidden={hideUi}
         soundOn={soundOn}
-        canGoBack={scene === "chapter" || scene === "reserve"}
+        canGoBack={scene === "chapter" || scene === "closing"}
         onSound={toggleSound}
         onRules={() => setRulesOpen(true)}
         onShare={share}
@@ -471,9 +455,9 @@ export default function Stage() {
 
       <PerfPanel />
 
-      <Modal open={rulesOpen} title={RULES.title} onClose={() => setRulesOpen(false)}>
+      <Modal open={rulesOpen} title={ABOUT.title} onClose={() => setRulesOpen(false)}>
         <div className="flex flex-col gap-32">
-          {RULES.body.map((block) => (
+          {ABOUT.body.map((block) => (
             <section key={block.heading}>
               <h3 className="text-lead text-accent">{block.heading}</h3>
               <ul className="mt-12 flex flex-col gap-8">

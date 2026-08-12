@@ -1,11 +1,11 @@
 # The Winter Court Awaits
 
-A cinematic game-event microsite, built as a working port of the architecture
+A profile page for six people, built as a working port of the architecture
 HoYoverse uses for its Genshin event pages. Next.js 16, React 19, Tailwind v4,
 GSAP.
 
 ```bash
-npm run dev     # http://localhost:3000
+npm run dev
 npm run build && npm start
 ```
 
@@ -13,17 +13,32 @@ npm run build && npm start
 
 ## What this is
 
-Not a landing page. A **fixed 1920 x 1080 stage** with a scene machine, four
-authored timelines, and a key visual that is treated as a set rather than as a
-background image. The user walks an audience with six members of a winter court,
-then reserves a place before the gate opens.
+Not a landing page, and not a game event either. A **fixed 1920 x 1080 stage**
+with a scene machine, four authored timelines, and a key visual treated as a set
+rather than as a background. It is a profile page for six people, dressed as a
+winter court: you walk an audience, meet each of them, and get the full list at
+the end.
+
+There is no pre-registration, no reward table and no countdown. Nothing here
+asks the visitor for anything.
 
 Scene flow:
 
 ```
-LOADING ──enter──▶ INDEX ──begin──▶ CHAPTER 1..6 ──▶ RESERVE
-                     └──────────reserve───────────────┘
+LOADING ─┬─ crest, bar, one line
+         └─ wordmark, "click anywhere"
+              │
+              ▼
+           INDEX ──begin──▶ CHAPTER 1..6 ──▶ CLOSING
+              ▲                                 │
+              └────────back to the hall─────────┘
 ```
+
+The loading screen has two beats and the wordmark is deliberately absent from
+the first. A loading screen that already shows you the title has nothing left to
+give you when it finishes. The second beat has no button: the frame is the
+target, which is both a bigger hit area and honest about there being exactly one
+thing to do.
 
 ---
 
@@ -211,9 +226,10 @@ Not reachable by normal navigation.
 ```
 /#at=index        settled index scene
 /#at=chapter3     any chapter, 1 to 6
-/#at=reserve      settled reserve panel
-/#at=rules        reserve panel with the event details dialog open
+/#at=closing      settled closing card
+/#at=rules        closing card with the about dialog open
 /#debug           exposes window.__stage
+/#perf            live fps and a toggle per layer
 ```
 
 ```js

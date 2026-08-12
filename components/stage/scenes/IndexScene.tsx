@@ -12,13 +12,7 @@ import { Z } from "@/lib/layers";
  * until frame 92. That gap is deliberate: for the first three seconds the
  * composition is the only thing asking for attention.
  */
-export function IndexScene({
-  onBegin,
-  onReserve,
-}: {
-  onBegin: () => void;
-  onReserve: () => void;
-}) {
+export function IndexScene({ onBegin }: { onBegin: () => void }) {
   return (
     <section className="layer" style={{ zIndex: Z.scene }}>
       {/* Frame ornaments. The reference calls these `main_yy_top` and
@@ -44,16 +38,13 @@ export function IndexScene({
         </p>
       </div>
 
+      {/* One control. There is one thing to do here, and a second button beside
+          it would only ask the visitor to choose between doing it and not. */}
       <div
-        className="scene-cta absolute inset-x-0 bottom-206 flex flex-col items-center gap-26"
+        className="scene-cta absolute inset-x-0 bottom-206 flex justify-center"
         style={{ pointerEvents: "auto" }}
       >
-        <div className="flex items-center gap-20">
-          <Button onClick={onBegin}>{INDEX_COPY.primary}</Button>
-          <Button variant="ghost" onClick={onReserve}>
-            {INDEX_COPY.secondary}
-          </Button>
-        </div>
+        <Button onClick={onBegin}>{INDEX_COPY.primary}</Button>
       </div>
     </section>
   );

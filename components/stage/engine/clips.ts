@@ -32,45 +32,73 @@ const fade = (target: string, at: number, segments: Track["segments"]): Track =>
 
 /* ============================================================================
    LOADING
+
+   Two beats, the way the reference splits `transitionIn` from
+   `transitionInBanner`:
+
+     0  to  52   the crest, the rule, the bar and the line under it
+     52 to 120   the crest retires, the wordmark arrives, "click anywhere"
+     130 to 156  exit
+
+   The wordmark is deliberately absent from the first beat. A loading screen
+   that already shows you the title has nothing left to give you when it
+   finishes.
    ========================================================================== */
 export const LOADING: Clip = {
   name: "loading",
-  cues: [{ frame: 54, fire: "chime" }],
+  cues: [{ frame: 60, fire: "chime" }],
   tracks: [
-    fade(".load-mark", 4, [{ start: 0, end: 34, from: 0, to: 1, ease: E.arrive }]),
+    fade(".load-crest", 4, [
+      { start: 0, end: 34, from: 0, to: 1, ease: E.arrive },
+      { start: 34, end: 50, from: 1, to: 1, ease: E.linear },
+      { start: 50, end: 74, from: 1, to: 0, ease: E.inOut },
+    ]),
     {
-      target: ".load-mark",
+      target: ".load-crest",
       prop: "scale",
       at: 4,
       segments: [
-        { start: 0, end: 52, from: 1.09, to: 1, ease: E.camera },
-        { start: 52, end: 126, from: 1, to: 1, ease: E.linear },
-        { start: 126, end: 152, from: 1, to: 1.14, ease: E.fall },
+        { start: 0, end: 52, from: 1.12, to: 1, ease: E.camera },
+        { start: 52, end: 56, from: 1, to: 1, ease: E.linear },
+        { start: 56, end: 74, from: 1, to: 0.9, ease: E.inOut },
       ],
     },
-    fade(".load-rule", 22, [{ start: 0, end: 26, from: 0, to: 1, ease: E.inOut }]),
+    fade(".load-rule", 22, [
+      { start: 0, end: 26, from: 0, to: 1, ease: E.inOut },
+      { start: 26, end: 32, from: 1, to: 1, ease: E.linear },
+      { start: 32, end: 50, from: 1, to: 0, ease: E.linear },
+    ]),
 
     /* The bar arrives, holds while the download runs, then retires.
 
        All three beats belong to one track. Two tracks writing `opacity` on the
        same element fight, and the loser is whichever GSAP renders first: an
        earlier version split the arrival and the retirement into separate tracks
-       and the bar simply never went away, sitting on top of the slogan that
-       replaced it. One track per target and property, always. */
+       and the bar simply never went away. One track per target and property. */
     fade(".load-bar", 28, [
       { start: 0, end: 22, from: 0, to: 1, ease: E.inOut },
       { start: 22, end: 26, from: 1, to: 1, ease: E.linear },
       { start: 26, end: 42, from: 1, to: 0, ease: E.linear },
     ]),
+    fade(".load-tagline", 40, [
+      { start: 0, end: 24, from: 0, to: 1, ease: E.arrive },
+      { start: 24, end: 26, from: 1, to: 1, ease: E.linear },
+      { start: 26, end: 42, from: 1, to: 0, ease: E.linear },
+    ]),
 
-    /* Slogan beat. Plays once the bar has visibly reached 100.
-
-       The one handoff on this page that is sequential rather than overlapped:
-       the bar and the slogan occupy the same slot, and two pieces of legible
-       text crossfading in the same spot reads as a bug rather than as
-       choreography. The bar is fully gone at frame 70; the slogan starts at 72. */
-    fade(".load-slogan", 72, [{ start: 0, end: 30, from: 0, to: 1, ease: E.arrive }]),
-    fade(".load-cta", 92, [{ start: 0, end: 24, from: 0, to: 1, ease: E.inOut }]),
+    /* Title beat. Plays once the bar has visibly reached 100. */
+    fade(".load-title", 66, [{ start: 0, end: 34, from: 0, to: 1, ease: E.arrive }]),
+    {
+      target: ".load-title",
+      prop: "scale",
+      at: 66,
+      segments: [
+        { start: 0, end: 46, from: 1.06, to: 1, ease: E.camera },
+        { start: 46, end: 118, from: 1, to: 1, ease: E.linear },
+        { start: 118, end: 144, from: 1, to: 1.14, ease: E.fall },
+      ],
+    },
+    fade(".load-continue", 96, [{ start: 0, end: 24, from: 0, to: 1, ease: E.inOut }]),
 
     /* Exit. */
     fade(".load-root", 130, [{ start: 0, end: 24, from: 1, to: 0, ease: E.linear }]),
@@ -79,7 +107,7 @@ export const LOADING: Clip = {
 
 export const LOADING_RANGES = {
   in: [0, 52] as Range,
-  banner: [52, 120] as Range,
+  banner: [52, 124] as Range,
   out: [130, 156] as Range,
 };
 
@@ -367,11 +395,11 @@ export function buildChapterClip(
 export const CHAPTER_RANGES = { move: [0, 100] as Range };
 
 /* ============================================================================
-   RESERVE
+   CLOSING
    Port of the reference's `schedule` clip: in 0 to 60, out 70 to 96.
    ========================================================================== */
-export const RESERVE: Clip = {
-  name: "reserve",
+export const CLOSING: Clip = {
+  name: "closing",
   cues: [{ frame: 12, fire: "chime" }],
   tracks: [
     fade(".cut-fill", 0, [
@@ -392,6 +420,27 @@ export const RESERVE: Clip = {
       unit: "rem",
       segments: [{ start: 0, end: 40, from: 0.56, to: 0, ease: E.camera }],
     },
+    /* The camera comes back to centre as part of the move. It arrives here from
+       whichever of the six it was last framing, and a 1.02 scale is nowhere near
+       enough overfill to cover a chapter's offset: the closing card used to sit
+       over a key visual with a bare strip of background down one side.
+
+       It is a snap rather than a tween because there is no "from current value"
+       in this data model, and the fill is still fully opaque at frame 0. */
+    {
+      target: ".kv-cam",
+      prop: "x",
+      at: 0,
+      unit: "rem",
+      segments: [{ start: 0, end: 6, from: 0, to: 0, ease: E.linear }],
+    },
+    {
+      target: ".kv-cam",
+      prop: "y",
+      at: 0,
+      unit: "rem",
+      segments: [{ start: 0, end: 6, from: 0, to: 0, ease: E.linear }],
+    },
     {
       target: ".kv-cam",
       prop: "scale",
@@ -406,7 +455,7 @@ export const RESERVE: Clip = {
   ],
 };
 
-export const RESERVE_RANGES = {
+export const CLOSING_RANGES = {
   in: [0, 60] as Range,
   out: [70, 96] as Range,
 };

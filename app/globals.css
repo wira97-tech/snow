@@ -352,11 +352,12 @@ html {
 
   /* Anything the engine fades in starts hidden, so a scene never flashes its
      final state in the frame between mounting and the clip's first tick. */
-  .load-mark,
+  .load-crest,
   .load-rule,
   .load-bar,
-  .load-slogan,
-  .load-cta,
+  .load-tagline,
+  .load-title,
+  .load-continue,
   .scene-orn,
   .scene-cta,
   .chapter-copy,
@@ -397,6 +398,16 @@ html {
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
   }
 }
 

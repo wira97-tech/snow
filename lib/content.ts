@@ -3,38 +3,36 @@ import type { Framing } from "@/components/stage/engine/clips";
 /**
  * All copy and all authored framings live here.
  *
- * The reference pulls every string and every localised image out of a CMS
- * (`fastcdn.hoyoverse.com/mi18n/...`) so the page ships with no hardcoded text.
- * This module is the same idea at project scale: nothing below is written into
- * a component, which is what makes the layout survive a copy rewrite.
+ * The reference pulls every string and every localised image out of a CMS, so
+ * the page ships with no hardcoded text. This module is the same idea at project
+ * scale: nothing below is written into a component, which is what makes the
+ * layout survive a rewrite.
+ *
+ * This is a profile page for six people, not a live game event. There is no
+ * pre-registration, no reward table and no countdown, and none of the copy
+ * pretends otherwise.
  */
 
 export const EVENT = {
   wordmark: ["Winter", "Court"],
   wordmarkTail: "Awaits",
   seoTitle: "The Winter Court Awaits",
-  seoDescription:
-    "Six of the court, one open gate. Reserve your place before the aurora turns.",
+  seoDescription: "Six of the court, and the road that brought each of them here.",
   studio: "Lanternfall Studio",
-  /** The gate opens on this date. Rendered as a live day count on the client. */
-  opensAt: "2026-09-19T00:00:00Z",
 } as const;
 
 export const LOADING_COPY = {
-  slogan: "Six of the court. One open gate.",
-  detail: "Walk the audience to earn up to Aurora Shards ×80.",
-  enter: "Enter the hall",
+  /** Under the bar, the way the reference puts its line under the bar. */
+  tagline: "Six of the court, and the road that brought each of them here.",
   preparing: "Preparing the hall",
+  /** The title beat. No button: the whole frame is the target. */
+  continue: "Click anywhere to continue",
 } as const;
 
 export const INDEX_COPY = {
   kicker: "An audience is called",
-  lead: "The gate opens when the aurora turns. Until then the court is receiving.",
+  lead: "Six of them hold the Winter Court. This is who they are.",
   primary: "Begin the audience",
-  secondary: "Reserve a place",
-  consent:
-    "Tick this box to agree to the processing of your event activity for analytics.",
-  consentWarning: "Agree to the analytics notice before entering.",
 } as const;
 
 /* ---------------------------------------------------------------------------
@@ -59,10 +57,10 @@ function frameOn(spotX: number, spotY: number, hue: number, scale = CAM_SCALE): 
     spotX,
     spotY,
     hue,
-    /* The caption goes opposite the key light. The six of the court are stood
-       shoulder to shoulder across the full width of the artwork, so a fixed
-       caption column would sit on top of whoever is being introduced for half
-       the audience. It swaps sides at the midpoint instead. */
+    /* The caption goes opposite the key light. The six stand shoulder to
+       shoulder across the full width of the artwork, so a fixed caption column
+       would sit on top of whoever is being introduced for half the walk. It
+       swaps sides at the midpoint instead. */
     flip: spotX <= 960 ? 1 : 0,
   };
 }
@@ -132,72 +130,54 @@ export const CHAPTERS: Chapter[] = [
 ];
 
 export const CHAPTER_COPY = {
-  skip: "Skip the audience",
+  skip: "Skip to the end",
   advance: "Next",
   finish: "Close the audience",
   counter: (n: number, total: number) => `${n} of ${total}`,
 } as const;
 
-export const RESERVE_COPY = {
-  title: "Reserve your place",
-  lead: "Reserve before the gate opens and the courier bag arrives with you.",
-  countdown: (days: number) =>
-    days > 1 ? `${days} days until the gate opens` : days === 1 ? "One day until the gate opens" : "The gate is open",
-  /* One label per intent. This string is also the index scene's secondary CTA
-     and the label the top bar announces, so the action reads as one action. */
-  cta: "Reserve a place",
-  ctaDone: "Place reserved",
-  share: "Invite a companion",
-  note: "Rewards are delivered to the courier bag within 48 hours of the gate opening.",
+/** The closing card. A recap of who you just met, not a reward table. */
+export const CLOSING_COPY = {
+  title: "The court, in full",
+  lead: "Six of them, in the order they stand. The gate stays open behind you.",
+  again: "Walk it again",
+  hall: "Back to the hall",
+  share: "Share the court",
 } as const;
 
-export const REWARDS = [
-  { name: "Aurora Shards", qty: "×80", note: "Court currency" },
-  { name: "Frostglass Sigil", qty: "×3", note: "Seals a summons" },
-  { name: "Courier Rations", qty: "×10", note: "Three days on the ice road" },
-] as const;
-
-export const RULES = {
-  title: "Event details",
+export const ABOUT = {
+  title: "About this page",
   body: [
     {
-      heading: "Duration",
+      heading: "What this is",
       lines: [
-        "Reservations: 7 August 2026, 10:00 to 19 September 2026, 03:59 (server time).",
-        "The audience stays open for the full window and can be replayed.",
+        "A profile page for six people, dressed as a winter court.",
+        "Walk the audience to meet each of them in turn, or skip to the end for the full list.",
       ],
     },
     {
-      heading: "How it works",
+      heading: "Getting around",
       lines: [
-        "Walk the audience to meet all six of the court.",
-        "Reserving a place unlocks the full reward set, delivered when the gate opens.",
-        "Inviting a companion adds one Frostglass Sigil for both of you, once per account.",
-      ],
-    },
-    {
-      heading: "Notes",
-      lines: [
-        "One reservation per account. Reservations cannot be transferred.",
-        "Rewards land in the courier bag within 48 hours of the gate opening.",
-        `${EVENT.studio} may adjust the reward table if an issue affects delivery.`,
+        "The arrow advances, the back arrow returns to the hall.",
+        "The sound button turns on transition audio, which is synthesised rather than loaded.",
+        "Everything honours the reduced motion setting: the page reaches every state without the camera work.",
       ],
     },
   ],
 } as const;
 
 export const LEGAL = {
-  privacy: "Privacy Policy",
-  terms: "Terms of Service",
+  privacy: "Privacy",
+  terms: "Colophon",
   copyright: `© ${EVENT.studio}`,
 } as const;
 
 export const TOPBAR_LABELS = {
   account: "Account",
   language: "Language",
-  rules: "Event details",
+  rules: "About this page",
   soundOn: "Mute sound",
   soundOff: "Enable sound",
-  share: "Invite a companion",
+  share: "Share the court",
   back: "Back to the hall",
 } as const;

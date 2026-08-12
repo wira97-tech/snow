@@ -1,5 +1,5 @@
 import Stage from "@/components/stage/Stage";
-import { EVENT, LEGAL, LOADING_COPY, RESERVE_COPY } from "@/lib/content";
+import { CHAPTERS, EVENT, LEGAL, LOADING_COPY } from "@/lib/content";
 
 /**
  * Server shell.
@@ -18,11 +18,19 @@ export default function Page() {
           <h1 className="display-ital text-head">
             {EVENT.wordmark.join(" ")} {EVENT.wordmarkTail}
           </h1>
-          <p className="mt-16 text-paper-dim">{LOADING_COPY.slogan}</p>
-          <p className="mt-8 text-paper-dim">{RESERVE_COPY.lead}</p>
-          <p className="mt-24 text-caption text-paper-faint">
-            This event needs JavaScript to run. {LEGAL.copyright}
-          </p>
+          <p className="mt-16 text-paper-dim">{LOADING_COPY.tagline}</p>
+
+          {/* The walk needs JavaScript, but the six of them do not. */}
+          <ul className="mt-24 flex flex-col gap-12">
+            {CHAPTERS.map((c) => (
+              <li key={c.id}>
+                <strong className="text-paper">{c.name}</strong>
+                <span className="text-paper-dim">, {c.role}. {c.line}</span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="mt-24 text-caption text-paper-faint">{LEGAL.copyright}</p>
         </div>
       </noscript>
     </main>
