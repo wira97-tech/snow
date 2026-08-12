@@ -289,12 +289,16 @@ html {
     --sx: 960;
     --sy: 470;
     opacity: 0;
+    /* Tight enough to separate neighbours. The six stand about 320 stage pixels
+       apart once the camera has scaled the artwork, so a pool with a 500 pixel
+       radius and a gentle ramp lit three of them at once and singled out none.
+       This one is clear to about 105 and more than half dark by 235. */
     background: radial-gradient(
-      ellipse 5rem 6.4rem at calc(var(--sx) * 0.01rem) calc(var(--sy) * 0.01rem),
+      ellipse 3.8rem 5.6rem at calc(var(--sx) * 0.01rem) calc(var(--sy) * 0.01rem),
       transparent 0%,
-      rgba(3, 12, 24, 0.06) 30%,
-      rgba(3, 12, 24, 0.46) 66%,
-      rgba(3, 12, 24, 0.62) 100%
+      rgba(3, 12, 24, 0.04) 28%,
+      rgba(3, 12, 24, 0.5) 62%,
+      rgba(3, 12, 24, 0.68) 100%
     );
   }
 

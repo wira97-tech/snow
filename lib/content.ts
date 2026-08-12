@@ -38,30 +38,52 @@ export const INDEX_COPY = {
 /* ---------------------------------------------------------------------------
    Camera framings.
 
-   `spotX / spotY` are literal coordinates on the 1920 x 1080 key visual, so a
-   framing is readable as a fact about the artwork rather than as a magic
-   number. The camera itself only follows about a fifth of the way, which is
-   enough for parallax without upscaling the source past what it can hold.
+   `frameOn` is given the coordinates of a face **on the artwork**, measured off
+   the 1920 x 1080 key visual, so each entry below reads as a fact about the
+   picture rather than as a magic number.
+
+   The important part is what it does with them. The key light is drawn in stage
+   space, but the artwork underneath it has been moved: the camera translates it
+   and scales it by 1.28. Pointing the light at the raw image coordinate ignores
+   both, and the pool lands 40 to 60 pixels off the person it is supposed to be
+   on. That is the miss.
+
+       stage = (image - centre) x scale + centre + cameraOffset
+
+   Getting this right also frees the camera to follow harder. The clamp is what
+   stops the artwork exposing an edge, so following at 0.34 instead of 0.22
+   pulls the two people at the ends of the row noticeably further into frame and
+   still never hits the limit anywhere in the middle.
    ------------------------------------------------------------------------- */
-const CAM_FOLLOW = 0.22;
+const CAM_FOLLOW = 0.34;
 const CAM_SCALE = 1.28;
 
-function frameOn(spotX: number, spotY: number, hue: number, scale = CAM_SCALE): Framing {
+/** The pool sits a little below the face, so it covers head and shoulders. */
+const LIGHT_DROP = 50;
+
+function frameOn(faceX: number, faceY: number, hue: number, scale = CAM_SCALE): Framing {
   const limitX = 960 * (scale - 1);
   const limitY = 540 * (scale - 1);
   const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
+
+  const lightY = faceY + LIGHT_DROP;
+  const camX = clamp(-(faceX - 960) * CAM_FOLLOW, limitX);
+  const camY = clamp(-(lightY - 540) * CAM_FOLLOW * 0.6, limitY);
+
   return {
-    x: clamp(-(spotX - 960) * CAM_FOLLOW, limitX),
-    y: clamp(-(spotY - 540) * CAM_FOLLOW * 0.6, limitY),
+    x: camX,
+    y: camY,
     scale,
-    spotX,
-    spotY,
+    /* Image coordinates converted to where that point actually ends up on the
+       stage once the camera has moved and scaled the artwork. */
+    spotX: (faceX - 960) * scale + 960 + camX,
+    spotY: (lightY - 540) * scale + 540 + camY,
     hue,
     /* The caption goes opposite the key light. The six stand shoulder to
        shoulder across the full width of the artwork, so a fixed caption column
        would sit on top of whoever is being introduced for half the walk. It
        swaps sides at the midpoint instead. */
-    flip: spotX <= 960 ? 1 : 0,
+    flip: faceX <= 960 ? 1 : 0,
   };
 }
 
@@ -84,48 +106,59 @@ export type Chapter = {
   framing: Framing;
 };
 
+/**
+ * The six, left to right as they stand in the artwork.
+ *
+ * `frameOn` takes the centre of each face, measured off the key visual against a
+ * coordinate grid rather than estimated. If the artwork is ever replaced, these
+ * are the only numbers that need remeasuring.
+ *
+ * The roles and lines are costume fiction written to match what each of them is
+ * wearing. Replace them with real details whenever you like: they are the reason
+ * this file exists, and nothing in the layout depends on their length.
+ */
 export const CHAPTERS: Chapter[] = [
   {
     id: 1,
-    name: "Ilva Sørensen",
+    name: "Diah",
     role: "The Cartographer",
     line: "Charted the northern shelf on foot. Her route notes are still the ones the couriers carry.",
-    framing: frameOn(300, 380, 168),
+    framing: frameOn(300, 405, 168),
   },
   {
     id: 2,
-    name: "Nadira Halim",
+    name: "Muthia",
     role: "The Archivist",
     line: "Keeps the court record, including the treaties the court would rather nobody read back.",
-    framing: frameOn(506, 420, 148),
+    framing: frameOn(490, 450, 148),
   },
   {
     id: 3,
-    name: "Teodor Kraszny",
+    name: "Wira",
     role: "The Signalman",
     line: "Runs the beacon line. When the storm shut the passes, his lamps were the only thing moving.",
-    framing: frameOn(748, 300, 196),
+    framing: frameOn(745, 295, 196),
   },
   {
     id: 4,
-    name: "Aurel Vestrand",
+    name: "Bayu",
     role: "The Sovereign",
     line: "Holds the Winter Court. Twelve years on the seat, and the gate has opened exactly once.",
-    framing: frameOn(1092, 250, 262),
+    framing: frameOn(1090, 225, 262),
   },
   {
     id: 5,
-    name: "Bastian Roelofs",
+    name: "Aziz",
     role: "The Lensmaker",
     line: "Grinds the observatory glass. He can tell you what the aurora is doing before you look up.",
-    framing: frameOn(1420, 340, 292),
+    framing: frameOn(1400, 330, 292),
   },
   {
     id: 6,
-    name: "Rafi Andersen",
+    name: "Panji",
     role: "The Herald",
     line: "Carries the summons. Three thousand kilometres of ice road, and he has never arrived late.",
-    framing: frameOn(1712, 420, 218),
+    framing: frameOn(1755, 465, 218),
   },
 ];
 

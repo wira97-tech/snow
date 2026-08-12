@@ -183,6 +183,19 @@ Fast is not the same as cheap. Version three is both.
 
 ## Layout notes
 
+**The key light is drawn in stage space, not image space.** Each person is stored
+as the coordinates of their face on the 1920 x 1080 artwork, measured against a
+coordinate grid rather than estimated. But the artwork under the light has been
+moved: the camera translates it and scales it by 1.28. Pointing the light at the
+raw image coordinate ignores both and lands the pool 40 to 60 pixels off the
+person it is meant to be on.
+
+
+
+ in  does that conversion, so the data stays readable
+as facts about the picture. If the artwork is ever replaced, those six pairs of
+numbers are the only thing that needs remeasuring.
+
 **Caption side follows the key light.** The six of the court stand shoulder to
 shoulder across the full width of the artwork, so a fixed caption column would
 sit on top of whoever is being introduced for half the audience. The caption and
