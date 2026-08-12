@@ -15,6 +15,7 @@ import {
   LOADING_RANGES,
   CLOSING_RANGES,
 } from "./engine/clips";
+import { FPS } from "./engine/types";
 import { audio } from "./engine/audio";
 import { usePrefersReducedMotion, useEngine } from "./engine/useEngine";
 import { Modal } from "@/components/ui/Modal";
@@ -33,6 +34,22 @@ type SceneName = "loading" | "index" | "chapter" | "closing";
 
 const UI_FADE_MS = 300; // must match .ui-fade in globals.css
 
+/** Frames the index clip holds its fill opaque before the artwork starts to show. */
+const FILL_HOLD = 8;
+/**
+ * Click to first visible frame of the artwork, in milliseconds.
+ *
+ * The title retiring, then the wipe, then the frames above: 68 in all. The
+ * entrance audio climbs for exactly this long, so if any of those three ranges
+ * is retimed, this has to move with them.
+ */
+const CUT_MS = ((CUT_RANGES.in[1] - CUT_RANGES.in[0]) / FPS) * 1000;
+
+const BUILD_MS =
+  ((LOADING_RANGES.out[1] - LOADING_RANGES.out[0] + (CUT_RANGES.in[1] - CUT_RANGES.in[0]) + FILL_HOLD) /
+    FPS) *
+  1000;
+
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const nextPaint = () =>
   new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
@@ -48,7 +65,7 @@ export default function Stage() {
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
   const [opened, setOpened] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [hideUi, setHideUi] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -75,12 +92,18 @@ export default function Stage() {
   /* The streak canvas only exists while a cut is running. Its loop reads a
      custom property back every frame, which is fine for the second a cut lasts
      and unaffordable as a permanent fixture. */
-  const playCut = useCallback(async () => {
-    setCutActive(true);
-    await nextPaint();
-    await engine.play("cut", CUT_RANGES.in);
-    setCutActive(false);
-  }, [engine]);
+  const playCut = useCallback(
+    async ({ duck = true } = {}) => {
+      setCutActive(true);
+      /* The entrance opts out: its cut is part of a longer climb that is
+         already scheduled, and a duck here would flatten it. */
+      if (duck) audio.duck(CUT_MS / 1000);
+      await nextPaint();
+      await engine.play("cut", CUT_RANGES.in);
+      setCutActive(false);
+    },
+    [engine],
+  );
 
   /* ---------------------------------------------------------------------
      Jump targets and the debug hook.
@@ -264,6 +287,13 @@ export default function Stage() {
     void engine.play("loading", LOADING_RANGES.in).then(() => setOpened(true));
   }, [engine]);
 
+  /* Start buffering the entrance track behind the title beat. It is 4.5 MB and
+     it has to be ready for a click that could come at any moment. */
+  useEffect(() => {
+    if (!ready) return;
+    audio.prime("/music/close-friend.mp3");
+  }, [ready]);
+
   /* Beat two: the crest retires and the wordmark arrives.
    *
    * Gated on the opening beat having finished, not only on the bytes. Over a
@@ -294,13 +324,28 @@ export default function Stage() {
   const enterHall = () =>
     guard(async () => {
       setHideUi(true);
+      /* Muffled, as though the hall is still shut. This click is also the
+         gesture that unlocks audio at all, which is why nothing has played
+         before now. */
+      audio.enter();
+      audio.brace(BUILD_MS / 1000);
+
       await engine.play("loading", LOADING_RANGES.out);
-      await playCut();
+      await playCut({ duck: false });
 
       setScene("index");
       await nextPaint();
 
-      await engine.play("index", INDEX_RANGES.in);
+      /* The doors open on the same frames the artwork does. The index clip
+         holds its fill opaque for 8 frames before it starts to clear, so the
+         sweep is timed to land with the reveal rather than near it. */
+      const doors = setTimeout(() => audio.open(1.7), (FILL_HOLD / 30) * 1000);
+
+      try {
+        await engine.play("index", INDEX_RANGES.in);
+      } finally {
+        clearTimeout(doors);
+      }
       setHideUi(false);
     });
 

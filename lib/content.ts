@@ -113,51 +113,52 @@ export type Chapter = {
  * coordinate grid rather than estimated. If the artwork is ever replaced, these
  * are the only numbers that need remeasuring.
  *
- * The roles and lines are costume fiction written to match what each of them is
- * wearing. Replace them with real details whenever you like: they are the reason
- * this file exists, and nothing in the layout depends on their length.
+ * The roles are their actual jobs, given the same heroic register as the rest of
+ * the page. The lines describe the craft rather than the person: nothing here
+ * claims a fact about anyone that they did not put on a business card. Rewrite
+ * them freely, nothing in the layout depends on their length.
  */
 export const CHAPTERS: Chapter[] = [
   {
     id: 1,
     name: "Diah",
-    role: "The Cartographer",
-    line: "Charted the northern shelf on foot. Her route notes are still the ones the couriers carry.",
+    role: "Global Admin Conqueror",
+    line: "Holds every key to the realm. Nothing is granted, revoked, or restored without passing her desk first.",
     framing: frameOn(300, 405, 168),
   },
   {
     id: 2,
     name: "Muthia",
-    role: "The Archivist",
-    line: "Keeps the court record, including the treaties the court would rather nobody read back.",
+    role: "Wordpress Kingdom Dev",
+    line: "Builds the halls the rest of us work in. Themes, plugins, and the migrations nobody else volunteers for.",
     framing: frameOn(490, 450, 148),
   },
   {
     id: 3,
     name: "Wira",
-    role: "The Signalman",
-    line: "Runs the beacon line. When the storm shut the passes, his lamps were the only thing moving.",
+    role: "NextJs Admiral Dev",
+    line: "Ships the front line. Routes, renders and builds, out the door on the day they were promised.",
     framing: frameOn(745, 295, 196),
   },
   {
     id: 4,
     name: "Bayu",
-    role: "The Sovereign",
-    line: "Holds the Winter Court. Twelve years on the seat, and the gate has opened exactly once.",
+    role: "Graphic Kingdom Designer",
+    line: "Decides what the realm looks like. Every mark and every colour settled before anyone thinks to argue.",
     framing: frameOn(1090, 225, 262),
   },
   {
     id: 5,
     name: "Aziz",
-    role: "The Lensmaker",
-    line: "Grinds the observatory glass. He can tell you what the aurora is doing before you look up.",
+    role: "SEO Saint Expertator",
+    line: "Reads the index the way others read weather. He knows where a page will land before it ships.",
     framing: frameOn(1400, 330, 292),
   },
   {
     id: 6,
     name: "Panji",
-    role: "The Herald",
-    line: "Carries the summons. Three thousand kilometres of ice road, and he has never arrived late.",
+    role: "Writer Destiny Content",
+    line: "Puts the words in. Every line the realm says out loud went through his hands on the way there.",
     framing: frameOn(1755, 465, 218),
   },
 ];
@@ -192,7 +193,7 @@ export const ABOUT = {
       heading: "Getting around",
       lines: [
         "The arrow advances, the back arrow returns to the hall.",
-        "The sound button turns on transition audio, which is synthesised rather than loaded.",
+        "Sound is on from the first click. The speaker in the top bar mutes it, music and transitions together.",
         "Everything honours the reduced motion setting: the page reaches every state without the camera work.",
       ],
     },

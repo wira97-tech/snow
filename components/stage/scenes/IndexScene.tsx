@@ -24,8 +24,8 @@ export function IndexScene({ onBegin }: { onBegin: () => void }) {
         <div className="absolute inset-x-120 bottom-122 h-px bg-gradient-to-r from-transparent via-accent/45 to-transparent" />
       </div>
 
-      {/* Title lockup, left of centre so it does not fight the sovereign in
-          the middle of the artwork. */}
+      {/* Title lockup, left of centre so it does not fight the tallest figure
+          in the middle of the artwork. */}
       <div
         className="scene-orn absolute left-140 top-206 w-780"
       >

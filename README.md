@@ -181,6 +181,48 @@ Fast is not the same as cheap. Version three is both.
 
 ---
 
+## The entrance
+
+`components/stage/engine/audio.ts`
+
+One click separates the title beat from the artwork, and 68 frames separate the
+click from the first pixel of it. That gap is not dead air to be covered — it is
+the length of a climb, and the audio is written to it:
+
+| ms after the click | picture | sound |
+|---|---|---|
+| 0 | title retires | track starts, lowpass at 340 Hz — behind a shut door |
+| 867 | the wipe | whoosh; the riser is halfway up |
+| 2117 | fill holds opaque | riser peaks, noise at 5.4 kHz, track ducks to a tenth |
+| 2237 | *(still opaque)* | **the hole** — everything to silence |
+| 2352 | the fill starts to clear | sub impact, and the lowpass sweeps to 20 kHz |
+| 4052 | artwork fully out | track settles at its running level |
+
+The hole is the part that matters. A riser that runs straight into the reveal
+is merely loud; 115 ms of nothing first drops the room out from under the
+listener, and the picture arrives into the silence. Measured on this machine the
+impact fires at 2352 ms and the key visual crosses zero opacity at ~2360 ms.
+
+Three things make this survive contact with a slow machine:
+
+- `BUILD_MS` in `Stage.tsx` is **derived** from the three ranges it spans, so
+  retiming any of them moves the audio with it.
+- The hole is scheduled from the click, but `open()` cancels whatever is pending
+  when the reveal actually happens. Running late only widens the hole; running
+  early cancels it outright. Both are musical.
+- A limiter sits on the bus. The track, the riser and the impact deliberately
+  collide on one beat and sum past full scale; without it the biggest moment on
+  the page is the one that crackles.
+
+**Nothing exists before the click.** `armed` gates the whole module. A context
+built without a gesture is suspended, and a suspended context does not advance
+its clock — it accepts a schedule, freezes at zero, then resumes seconds of
+stage time later with every ramp already in the past. The loading beat chimes at
+frame 60, which is before the only gesture the page has, so it was doing exactly
+that until the gate went in.
+
+---
+
 ## Layout notes
 
 **The key light is drawn in stage space, not image space.** Each person is stored
@@ -222,8 +264,8 @@ with a camera, so it has to be gone before the camera starts. `UI_FADE_MS` in
 | Render-to-texture compositing in WebGL | Layered DOM with opacity | The RTT model is what makes scene crossfades one float. On the web the honest analogue is layered elements. Same mental model, no WebGL. |
 | Camera baked out of Cinema 4D as per-frame FBX tracks | Generated per transition from data | Chapter framings are content, not a fixed authored path, so the clip has to be built per move. |
 | CSS3DRenderer puts HTML inside the 3D scene | HTML is a flat layer above the stage | Without a real 3D scene there is nothing for the DOM to be embedded in. This is the one structural idea not ported. |
-| 21 mp3 files, triggered on `setTimeout` offsets | WebAudio synthesis, triggered on timeline cues | Zero bytes over the wire, and cues are frame-accurate rather than wall-clock. |
-| 59 MB over 192 requests | ~500 KB | One key visual instead of 133 PNGs and 48 Spine skeletons. |
+| 21 mp3 files, triggered on `setTimeout` offsets | One track, plus WebAudio synthesis for every cue | Cues cost nothing to ship and fire on timeline frames rather than wall-clock. The one real file is the entrance music, which is the point of the entrance. |
+| 59 MB over 192 requests | ~500 KB, plus a 4.5 MB track that streams | One key visual instead of 133 PNGs and 48 Spine skeletons. The track is fetched behind the title beat and never blocks it. |
 
 **Theme is locked to dark.** The stage is a full-bleed night-aurora key visual.
 There is no light variant of the artwork, and inverting the chrome around it
@@ -312,7 +354,20 @@ A track owns one property on one target for the whole clip, and its segments
 become a single GSAP tween with keyframes. Splitting a fade-in and a fade-out
 into two tracks, or letting one segment become one tween each, puts several
 tweens in charge of the same value and the winner is whichever GSAP renders
-last.  warns in development if a clip breaks this.
+last. `buildTimeline` warns in development if a clip breaks this.
+
+### Entering a window is not performing it
+
+A window that opens at frame 130 has to travel over frames 0 to 129 to get
+there, and every cue on the way fires unless the jump is silenced. The loading
+clip chimes at frame 60, so its exit range rang the bell it had already rung on
+the way in — twice per entrance, both landing on the click.
+
+`playRange` now seeks to the start of the window with events suppressed before
+it starts the scrub, and `seekFrame` does the same. Landing on a frame is not a
+performance of everything before it. This one is invisible on screen and only
+shows up in the audio, which is why it survived until the entrance had music to
+be out of step with.
 
 ### Measuring on your own machine
 

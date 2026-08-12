@@ -161,6 +161,12 @@ export function playRange(
 
   return new Promise<void>((resolve) => {
     tl.pause();
+    /* Arrive at the start of the window before anything is allowed to fire.
+       A window that opens at frame 130 has to travel over frames 0 to 129 to
+       get there, and every cue on the way fires unless the jump is silenced.
+       The loading clip chimes at frame 60, which is how this was found: the
+       exit range rang the bell it had already rung on the way in. */
+    tl.seek(from / FPS, true);
     tl.tweenFromTo(from / FPS, to / FPS, {
       ease: "none",
       onComplete: resolve,
@@ -173,5 +179,8 @@ export function playRange(
 export function seekFrame(tl: gsap.core.Timeline, frame: number) {
   gsap.killTweensOf(tl);
   tl.pause();
-  tl.seek(frame / FPS, false);
+  /* Silent, for the same reason. Landing on a frame is not a performance of
+     everything before it, and the reduced-motion path lands on every frame it
+     is ever asked for. */
+  tl.seek(frame / FPS, true);
 }
