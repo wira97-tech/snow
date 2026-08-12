@@ -225,18 +225,16 @@ that until the gate went in.
 
 ## Layout notes
 
-**The key light is drawn in stage space, not image space.** Each person is stored
-as the coordinates of their face on the 1920 x 1080 artwork, measured against a
-coordinate grid rather than estimated. But the artwork under the light has been
-moved: the camera translates it and scales it by 1.28. Pointing the light at the
-raw image coordinate ignores both and lands the pool 40 to 60 pixels off the
-person it is meant to be on.
+**The key light lives inside the picture.** Each person is stored as the
+coordinates of their face on the 1920 x 1080 artwork, read against a 50 pixel
+grid rather than estimated, and handed to the light unchanged. That only works
+because `.kv-frame` gives the light the artwork's own rect, and a second element
+carrying the `kv-cam` class gives it the artwork's own camera. The engine
+resolves targets with `querySelectorAll`, so one camera track drives both copies
+and they cannot drift apart.
 
-
-
- in  does that conversion, so the data stays readable
-as facts about the picture. If the artwork is ever replaced, those six pairs of
-numbers are the only thing that needs remeasuring.
+There is no conversion anywhere, which is the point. If the artwork is ever
+replaced, those six pairs of numbers are the only thing that needs remeasuring.
 
 **Caption side follows the key light.** The six of the court stand shoulder to
 shoulder across the full width of the artwork, so a fixed caption column would
@@ -310,14 +308,16 @@ Two rules, and they pull in different directions:
 
 Current count, measured live across all four scenes:
 
-| | filters | masks | `will-change` | worst frame |
+| | full-screen filters | masks | `will-change` | worst frame |
 |---|---|---|---|---|
 | v1, animated filter + mask | 5 | 2 | 3 | jank, then unresponsive |
 | v2, static filters + masks | 5 | 2 | 3 | 150ms |
-| v3, baked bitmap | **1** | **0** | **0** | **16.9ms** |
+| v3, baked bitmap | **1** | **0** | **0** | **16.8ms** |
 
-The single remaining filter is `hue-rotate` on the aurora, which is a colour
-matrix on the GPU and changes twice per chapter.
+The single remaining full-screen filter is `hue-rotate` on the aurora, which is
+a colour matrix on the GPU and changes twice per chapter. The index title also
+carries a `drop-shadow`, which is a filter and does take a surface, but a
+text-sized one: it is in the budget and it is not in the table.
 
 Deliberately *not* here, each having been in an earlier version:
 
@@ -379,6 +379,33 @@ answer on that machine.
 ```
 http://localhost:3000/#perf
 ```
+
+### Two coordinate spaces that agree at exactly one aspect ratio
+
+The best bug in the project, because it was invisible in every test and obvious
+on the machine it was reported from.
+
+The artwork is laid out by `object-fit: cover`, which scales it by
+`max(100vw / 1920, 100dvh / 1080)`. The stage unit is `min` of the same two
+quantities. Those are equal when the window is exactly 16:9 and at no other
+shape, so anything positioned in stage units slides away from the picture as the
+window departs from 16:9 — linearly with distance from the left edge.
+
+The key light was positioned in stage units. On a 16:9 window it was perfect. On
+a wide window it sat 30 pixels off the first person, 90 off the third, and 150
+off the sixth, which is exactly how it was reported: *fine at the start, wrong
+from Wira on, worse to the right.*
+
+Every headless check had run at 1600x900. Adding aspect ratios to the harness
+found it in one pass, and the fix is structural rather than arithmetic:
+`.kv-frame` is the cover rect written in CSS, and everything that has to agree
+with the picture lives inside one. Measured miss is now 0 image pixels at
+aspects from 0.75 to 3.56.
+
+The lesson is not about `cover`. It is that a conversion between two coordinate
+systems will happily absorb any amount of correction and still be wrong, because
+the fault was never the arithmetic. The first fix here *was* a conversion, and it
+made the numbers agree at 16:9.
 
 ### The canvases were never visible
 

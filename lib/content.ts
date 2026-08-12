@@ -42,18 +42,18 @@ export const INDEX_COPY = {
    the 1920 x 1080 key visual, so each entry below reads as a fact about the
    picture rather than as a magic number.
 
-   The important part is what it does with them. The key light is drawn in stage
-   space, but the artwork underneath it has been moved: the camera translates it
-   and scales it by 1.28. Pointing the light at the raw image coordinate ignores
-   both, and the pool lands 40 to 60 pixels off the person it is supposed to be
-   on. That is the miss.
+   Those coordinates are now handed to the light unchanged, which took two
+   goes to arrive at. The first version converted them into stage space to
+   account for the camera. That is arithmetic in the wrong place: the light and
+   the picture were in different coordinate systems, and no amount of
+   converting between them fixes a system that is itself the wrong size.
+   `.kv-frame` in `globals.css` has the full account. The light now hangs in the
+   picture's frame under the picture's camera, so a face is simply a face.
 
-       stage = (image - centre) x scale + centre + cameraOffset
-
-   Getting this right also frees the camera to follow harder. The clamp is what
-   stops the artwork exposing an edge, so following at 0.34 instead of 0.22
-   pulls the two people at the ends of the row noticeably further into frame and
-   still never hits the limit anywhere in the middle.
+   The clamp below is what stops the artwork exposing an edge, which is what
+   frees the camera to follow at 0.34 instead of 0.22: the two people at the
+   ends of the row come noticeably further into frame and the middle four never
+   reach the limit.
    ------------------------------------------------------------------------- */
 const CAM_FOLLOW = 0.34;
 const CAM_SCALE = 1.28;
@@ -74,10 +74,10 @@ function frameOn(faceX: number, faceY: number, hue: number, scale = CAM_SCALE): 
     x: camX,
     y: camY,
     scale,
-    /* Image coordinates converted to where that point actually ends up on the
-       stage once the camera has moved and scaled the artwork. */
-    spotX: (faceX - 960) * scale + 960 + camX,
-    spotY: (lightY - 540) * scale + 540 + camY,
+    /* Straight through. The light shares the artwork's frame and the artwork's
+       camera, so it takes the same translation and the same scale for free. */
+    spotX: faceX,
+    spotY: lightY,
     hue,
     /* The caption goes opposite the key light. The six stand shoulder to
        shoulder across the full width of the artwork, so a fixed caption column
@@ -109,9 +109,9 @@ export type Chapter = {
 /**
  * The six, left to right as they stand in the artwork.
  *
- * `frameOn` takes the centre of each face, measured off the key visual against a
- * coordinate grid rather than estimated. If the artwork is ever replaced, these
- * are the only numbers that need remeasuring.
+ * `frameOn` takes the centre of each face, read off the key visual at its native
+ * 1920 x 1080 against a 50 pixel grid. If the artwork is ever replaced, these are
+ * the only numbers that need remeasuring.
  *
  * The roles are their actual jobs, given the same heroic register as the rest of
  * the page. The lines describe the craft rather than the person: nothing here
@@ -124,42 +124,42 @@ export const CHAPTERS: Chapter[] = [
     name: "Diah",
     role: "Global Admin Conqueror",
     line: "Holds every key to the realm. Nothing is granted, revoked, or restored without passing her desk first.",
-    framing: frameOn(300, 405, 168),
+    framing: frameOn(290, 405, 168),
   },
   {
     id: 2,
     name: "Muthia",
     role: "Wordpress Kingdom Dev",
     line: "Builds the halls the rest of us work in. Themes, plugins, and the migrations nobody else volunteers for.",
-    framing: frameOn(490, 450, 148),
+    framing: frameOn(487, 462, 148),
   },
   {
     id: 3,
     name: "Wira",
     role: "NextJs Admiral Dev",
     line: "Ships the front line. Routes, renders and builds, out the door on the day they were promised.",
-    framing: frameOn(745, 295, 196),
+    framing: frameOn(752, 315, 196),
   },
   {
     id: 4,
     name: "Bayu",
     role: "Graphic Kingdom Designer",
     line: "Decides what the realm looks like. Every mark and every colour settled before anyone thinks to argue.",
-    framing: frameOn(1090, 225, 262),
+    framing: frameOn(1075, 220, 262),
   },
   {
     id: 5,
     name: "Aziz",
     role: "SEO Saint Expertator",
     line: "Reads the index the way others read weather. He knows where a page will land before it ships.",
-    framing: frameOn(1400, 330, 292),
+    framing: frameOn(1410, 340, 292),
   },
   {
     id: 6,
     name: "Panji",
     role: "Writer Destiny Content",
     line: "Puts the words in. Every line the realm says out loud went through his hands on the way there.",
-    framing: frameOn(1755, 465, 218),
+    framing: frameOn(1720, 495, 218),
   },
 ];
 

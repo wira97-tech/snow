@@ -255,12 +255,34 @@ html {
     inset: 0;
   }
 
+  /* The artwork's own coordinate space, and the reason anything can be aimed
+     at it.
+
+     `object-fit: cover` lays the picture out at max(100vw / 1920, 100dvh /
+     1080). The stage unit is the min of the same two. They are equal at exactly
+     16:9 and nowhere else, so anything positioned in stage units drifts away
+     from the picture on every other window, linearly with distance from the
+     left edge. On a wide window that put the key light a hundred and fifty
+     pixels off the person it was meant to be on, while looking perfect in a
+     16:9 test.
+
+     This element *is* the cover rect, written in CSS rather than measured in
+     JavaScript. Anything inside it addresses the artwork in percentages of
+     1920 x 1080 and is exactly right at every aspect ratio. */
+  .kv-frame {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: max(100vw, calc(100dvh * 16 / 9));
+    height: max(100dvh, calc(100vw * 9 / 16));
+  }
+
   .kv-img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
   }
 
   /* ---- Grade ------------------------------------------------------------ */
@@ -277,24 +299,30 @@ html {
     );
   }
 
-  /* The key light. Viewport sized, positioned by two custom properties that
-     only move during a chapter transition. It repaints while it travels, which
-     is one gradient for two and a half seconds every sixth of the audience.
+  /* The key light. Positioned by two custom properties that only move during a
+     chapter transition. It repaints while it travels, which is one gradient for
+     two and a half seconds every sixth of the audience.
 
      The alternative, an oversized plate moved by transform, avoids the repaint
      but has to be twice the viewport in both directions to cover every framing.
      At a 1900px window that is a 3200 x 1900 texture resident for the whole
-     session, which is the trade that broke this page in the first place. */
+     session, which is the trade that broke this page in the first place.
+
+     `--sx` and `--sy` are coordinates *on the artwork*, straight off the
+     1920 x 1080 key visual, because this sits inside a `.kv-frame` under a
+     camera that carries the same transform as the picture. There is no
+     conversion anywhere: a light aimed at a face is given the face. */
   .spotlight {
     --sx: 960;
     --sy: 470;
     opacity: 0;
-    /* Tight enough to separate neighbours. The six stand about 320 stage pixels
-       apart once the camera has scaled the artwork, so a pool with a 500 pixel
-       radius and a gentle ramp lit three of them at once and singled out none.
-       This one is clear to about 105 and more than half dark by 235. */
+    /* Tight enough to separate neighbours. The six stand about 300 pixels apart
+       on the artwork, so a pool with a 500 pixel radius and a gentle ramp lit
+       three of them at once and singled out none. This one is clear to about
+       105 and more than half dark by 235. */
     background: radial-gradient(
-      ellipse 3.8rem 5.6rem at calc(var(--sx) * 0.01rem) calc(var(--sy) * 0.01rem),
+      ellipse calc(380 * 100% / 1920) calc(560 * 100% / 1080) at
+        calc(var(--sx) * 100% / 1920) calc(var(--sy) * 100% / 1080),
       transparent 0%,
       rgba(3, 12, 24, 0.04) 28%,
       rgba(3, 12, 24, 0.5) 62%,

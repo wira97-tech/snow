@@ -53,26 +53,28 @@ export function KeyVisual({
   return (
     <div className="layer kv" style={{ zIndex: Z.keyVisual }}>
       <div className="kv-cam">
-        <img
-          className="kv-img kv-sharp"
-          src={src}
-          alt={alt}
-          width={1920}
-          height={1080}
-          decoding="async"
-          fetchPriority="high"
-          draggable={false}
-        />
-        <img
-          className="kv-img kv-soft"
-          src={softSrc}
-          alt=""
-          width={480}
-          height={270}
-          aria-hidden
-          decoding="async"
-          draggable={false}
-        />
+        <div className="kv-frame">
+          <img
+            className="kv-img kv-sharp"
+            src={src}
+            alt={alt}
+            width={1920}
+            height={1080}
+            decoding="async"
+            fetchPriority="high"
+            draggable={false}
+          />
+          <img
+            className="kv-img kv-soft"
+            src={softSrc}
+            alt=""
+            width={480}
+            height={270}
+            aria-hidden
+            decoding="async"
+            draggable={false}
+          />
+        </div>
       </div>
     </div>
   );
@@ -84,11 +86,23 @@ export function KeyVisual({
  * The vignette is static: it was animated across a range too small to notice,
  * and a static gradient paints into the layer above it instead of demanding one
  * of its own. Only the two scrims and the key light are driven.
+ *
+ * The key light is the one thing here that belongs to the picture rather than
+ * to the screen, so it is wrapped in the picture's camera and the picture's
+ * frame. Repeating the `kv-cam` class is the whole mechanism: the engine
+ * resolves every target with `querySelectorAll`, so the single camera track
+ * drives both copies and they cannot drift apart. Everything below it is a
+ * screen effect and stays in viewport space, which is correct for a vignette
+ * and for scrims that exist to sit behind text.
  */
 export function Grade() {
   return (
     <div className="layer" style={{ zIndex: Z.grade }} aria-hidden>
-      <div className="layer spotlight" />
+      <div className="kv-cam">
+        <div className="kv-frame">
+          <div className="layer spotlight" />
+        </div>
+      </div>
       <div className="layer vignette" />
       <div className="layer scrim-side" />
       <div className="layer scrim-bottom" />
