@@ -21,6 +21,18 @@ export const EVENT = {
   studio: "Lanternfall Studio",
 } as const;
 
+/**
+ * Music.
+ *
+ * The hall has a theme and so does each of the six, and the filenames are their
+ * names. Written out rather than derived from `name`, because these are real
+ * files: a rename that breaks one should break it visibly here, not silently at
+ * the point where a track fails to play.
+ */
+export const MUSIC = {
+  hall: "/music/close-friend.mp3",
+} as const;
+
 export const LOADING_COPY = {
   /** Under the bar, the way the reference puts its line under the bar. */
   tagline: "Six of the court, and the road that brought each of them here.",
@@ -103,6 +115,8 @@ export type Chapter = {
   name: string;
   role: string;
   line: string;
+  /** Their theme. Fades in as the camera arrives on them. */
+  track: string;
   framing: Framing;
 };
 
@@ -124,6 +138,7 @@ export const CHAPTERS: Chapter[] = [
     name: "Diah",
     role: "Global Admin Conqueror",
     line: "Holds every key to the realm. Nothing is granted, revoked, or restored without passing her desk first.",
+    track: "/music/diah.mp3",
     framing: frameOn(290, 405, 168),
   },
   {
@@ -131,6 +146,7 @@ export const CHAPTERS: Chapter[] = [
     name: "Muthia",
     role: "Wordpress Kingdom Dev",
     line: "Builds the halls the rest of us work in. Themes, plugins, and the migrations nobody else volunteers for.",
+    track: "/music/muthia.mp3",
     framing: frameOn(487, 462, 148),
   },
   {
@@ -138,6 +154,7 @@ export const CHAPTERS: Chapter[] = [
     name: "Wira",
     role: "NextJs Admiral Dev",
     line: "Ships the front line. Routes, renders and builds, out the door on the day they were promised.",
+    track: "/music/wira.mp3",
     framing: frameOn(752, 315, 196),
   },
   {
@@ -145,6 +162,7 @@ export const CHAPTERS: Chapter[] = [
     name: "Bayu",
     role: "Graphic Kingdom Designer",
     line: "Decides what the realm looks like. Every mark and every colour settled before anyone thinks to argue.",
+    track: "/music/bayu.mp3",
     framing: frameOn(1075, 220, 262),
   },
   {
@@ -152,6 +170,7 @@ export const CHAPTERS: Chapter[] = [
     name: "Aziz",
     role: "SEO Saint Expertator",
     line: "Reads the index the way others read weather. He knows where a page will land before it ships.",
+    track: "/music/aziz.mp3",
     framing: frameOn(1410, 340, 292),
   },
   {
@@ -159,6 +178,7 @@ export const CHAPTERS: Chapter[] = [
     name: "Panji",
     role: "Writer Destiny Content",
     line: "Puts the words in. Every line the realm says out loud went through his hands on the way there.",
+    track: "/music/panji.mp3",
     framing: frameOn(1720, 495, 218),
   },
 ];
@@ -193,6 +213,7 @@ export const ABOUT = {
       heading: "Getting around",
       lines: [
         "The arrow advances, the back arrow returns to the hall.",
+        "Everyone has their own theme, and it changes hands as the camera moves.",
         "Sound is on from the first click. The speaker in the top bar mutes it, music and transitions together.",
         "Everything honours the reduced motion setting: the page reaches every state without the camera work.",
       ],

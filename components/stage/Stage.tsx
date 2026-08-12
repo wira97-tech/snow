@@ -24,6 +24,7 @@ import { TopBar, LegalFooter } from "@/components/ui/Chrome";
 import {
   CHAPTERS,
   EVENT,
+  MUSIC,
   NEUTRAL_FRAMING,
   ABOUT,
 } from "@/lib/content";
@@ -36,6 +37,24 @@ const UI_FADE_MS = 300; // must match .ui-fade in globals.css
 
 /** Frames the index clip holds its fill opaque before the artwork starts to show. */
 const FILL_HOLD = 8;
+
+/** How long the speed-line wipe lasts. */
+const CUT_MS = ((CUT_RANGES.in[1] - CUT_RANGES.in[0]) / FPS) * 1000;
+
+/**
+ * The shape of a music swap, in seconds: the outgoing theme leaves over `out`,
+ * the incoming one arrives over `into`, starting `hold` in.
+ *
+ * Both of these are read off the animation rather than chosen. A walk between
+ * two of the six is a rack focus — the frame reaches its softest at frame 26 of
+ * the hundred frame move and has resolved by frame 84 — so the themes change
+ * hands in the blur, where there is nothing to look at and the swap cannot be
+ * caught happening. Transitions that go through the speed-line cut instead hide
+ * it behind the wipe, which is longer, so they get a longer fade.
+ */
+const WALK_SWAP = { out: 26 / FPS, hold: 26 / FPS, into: (84 - 26) / FPS };
+const CUT_SWAP = { out: 0.9, hold: (UI_FADE_MS + CUT_MS * 0.82) / 1000, into: 1.5 };
+
 /**
  * Click to first visible frame of the artwork, in milliseconds.
  *
@@ -43,8 +62,6 @@ const FILL_HOLD = 8;
  * entrance audio climbs for exactly this long, so if any of those three ranges
  * is retimed, this has to move with them.
  */
-const CUT_MS = ((CUT_RANGES.in[1] - CUT_RANGES.in[0]) / FPS) * 1000;
-
 const BUILD_MS =
   ((LOADING_RANGES.out[1] - LOADING_RANGES.out[0] + (CUT_RANGES.in[1] - CUT_RANGES.in[0]) + FILL_HOLD) /
     FPS) *
@@ -92,18 +109,12 @@ export default function Stage() {
   /* The streak canvas only exists while a cut is running. Its loop reads a
      custom property back every frame, which is fine for the second a cut lasts
      and unaffordable as a permanent fixture. */
-  const playCut = useCallback(
-    async ({ duck = true } = {}) => {
-      setCutActive(true);
-      /* The entrance opts out: its cut is part of a longer climb that is
-         already scheduled, and a duck here would flatten it. */
-      if (duck) audio.duck(CUT_MS / 1000);
-      await nextPaint();
-      await engine.play("cut", CUT_RANGES.in);
-      setCutActive(false);
-    },
-    [engine],
-  );
+  const playCut = useCallback(async () => {
+    setCutActive(true);
+    await nextPaint();
+    await engine.play("cut", CUT_RANGES.in);
+    setCutActive(false);
+  }, [engine]);
 
   /* ---------------------------------------------------------------------
      Jump targets and the debug hook.
@@ -291,7 +302,7 @@ export default function Stage() {
      it has to be ready for a click that could come at any moment. */
   useEffect(() => {
     if (!ready) return;
-    audio.prime("/music/close-friend.mp3");
+    audio.prime(MUSIC.hall);
   }, [ready]);
 
   /* Beat two: the crest retires and the wordmark arrives.
@@ -327,11 +338,11 @@ export default function Stage() {
       /* Muffled, as though the hall is still shut. This click is also the
          gesture that unlocks audio at all, which is why nothing has played
          before now. */
-      audio.enter();
+      audio.enter(MUSIC.hall);
       audio.brace(BUILD_MS / 1000);
 
       await engine.play("loading", LOADING_RANGES.out);
-      await playCut({ duck: false });
+      await playCut();
 
       setScene("index");
       await nextPaint();
@@ -346,12 +357,17 @@ export default function Stage() {
       } finally {
         clearTimeout(doors);
       }
+      /* A megabyte of lead on the first theme, taken while the index is being
+         read rather than during the transition that needs it. */
+      audio.prime(CHAPTERS[0].track);
       setHideUi(false);
     });
 
   const beginAudience = () =>
     guard(async () => {
       setHideUi(true);
+      /* The hall's theme leaves with the hall. */
+      audio.swap(CHAPTERS[0].track, CUT_SWAP);
       await wait(UI_FADE_MS);
       await engine.play("index", INDEX_RANGES.out);
       await playCut();
@@ -361,6 +377,7 @@ export default function Stage() {
       await nextPaint();
 
       await engine.playChapter(NEUTRAL_FRAMING, CHAPTERS[0].framing, "enter");
+      audio.prime(CHAPTERS[1].track);
       setHideUi(false);
     });
 
@@ -374,6 +391,9 @@ export default function Stage() {
       }
 
       const to = CHAPTERS[chapterIdx + 1];
+      /* Theme and caption change hands on the same frames, because they are the
+         same event: the frame is at its softest at 26 and back by 84. */
+      audio.swap(to.track, reduced ? { out: 0.2, hold: 0.2, into: 0.4 } : WALK_SWAP);
       /* The caption swaps at frame 26, while the light is still travelling and
          the frame is at its softest. Nothing is visible to swap. */
       const swap = setTimeout(() => setChapterIdx((i) => i + 1), reduced ? 0 : 866);
@@ -383,10 +403,15 @@ export default function Stage() {
         clearTimeout(swap);
         setChapterIdx(chapterIdx + 1);
       }
+      /* One person of lead. Whoever is on screen buys the next one's bytes. */
+      const after = CHAPTERS[chapterIdx + 2];
+      if (after) audio.prime(after.track);
     });
 
   const closeAudience = async () => {
     setHideUi(true);
+    /* Back to the hall's theme for the closing card. */
+    audio.swap(MUSIC.hall, CUT_SWAP);
     await wait(UI_FADE_MS);
     await playCut();
 
@@ -404,6 +429,7 @@ export default function Stage() {
   const walkAgain = () =>
     guard(async () => {
       setHideUi(true);
+      audio.swap(CHAPTERS[0].track, CUT_SWAP);
       await wait(UI_FADE_MS);
       await engine.play("closing", CLOSING_RANGES.out);
       await playCut();
@@ -413,12 +439,14 @@ export default function Stage() {
       await nextPaint();
 
       await engine.playChapter(NEUTRAL_FRAMING, CHAPTERS[0].framing, "enter");
+      audio.prime(CHAPTERS[1].track);
       setHideUi(false);
     });
 
   const backToHall = () =>
     guard(async () => {
       setHideUi(true);
+      audio.swap(MUSIC.hall, CUT_SWAP);
       await wait(UI_FADE_MS);
 
       if (scene === "closing") await engine.play("closing", CLOSING_RANGES.out);

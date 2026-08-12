@@ -221,6 +221,38 @@ stage time later with every ramp already in the past. The loading beat chimes at
 frame 60, which is before the only gesture the page has, so it was doing exactly
 that until the gate went in.
 
+### Everyone has a theme
+
+The hall has a track and so does each of the six, and the walk between two
+people is where they change hands. That swap is not timed by ear. A move is a
+rack focus — the frame reaches its softest at frame 26 of the hundred and has
+resolved by frame 84 — so the outgoing theme leaves into the blur over those
+first 26 frames and the incoming one arrives across the 58 that resolve it.
+`WALK_SWAP` is written as those frame numbers rather than as seconds, because
+that is what they are. Transitions that pass through the speed-line wipe hide
+the swap behind it instead, and get a longer fade.
+
+Through the middle of every swap the shared lowpass half closes, so two tracks
+are never both wide open at once. That is what makes it read as one gesture
+rather than two faders, and it is the same filter the entrance sweeps.
+
+The chain has one knob per job, which is the only reason a crossfade, a filter
+sweep and the entrance hole can all be in flight without fighting:
+
+```
+<audio> -> source -> trackGain -> musicLowpass -> musicBus -> bus -> limiter
+                     crossfade    the door        music       mute
+                     only         and the swap    level       reaches all
+```
+
+Cues bypass the music chain and join at `bus`, so they always sit on top.
+
+**Twelve megabytes are never fetched at once.** Each track is primed one step
+before it is wanted: the hall behind the title beat, the first of the six while
+the index is being read, and each subsequent one while the previous person is on
+screen. About a megabyte of lead, taken during seconds when nobody is waiting.
+Whoever is on screen buys the next one's bytes.
+
 ---
 
 ## Layout notes
@@ -262,8 +294,8 @@ with a camera, so it has to be gone before the camera starts. `UI_FADE_MS` in
 | Render-to-texture compositing in WebGL | Layered DOM with opacity | The RTT model is what makes scene crossfades one float. On the web the honest analogue is layered elements. Same mental model, no WebGL. |
 | Camera baked out of Cinema 4D as per-frame FBX tracks | Generated per transition from data | Chapter framings are content, not a fixed authored path, so the clip has to be built per move. |
 | CSS3DRenderer puts HTML inside the 3D scene | HTML is a flat layer above the stage | Without a real 3D scene there is nothing for the DOM to be embedded in. This is the one structural idea not ported. |
-| 21 mp3 files, triggered on `setTimeout` offsets | One track, plus WebAudio synthesis for every cue | Cues cost nothing to ship and fire on timeline frames rather than wall-clock. The one real file is the entrance music, which is the point of the entrance. |
-| 59 MB over 192 requests | ~500 KB, plus a 4.5 MB track that streams | One key visual instead of 133 PNGs and 48 Spine skeletons. The track is fetched behind the title beat and never blocks it. |
+| 21 mp3 files, triggered on `setTimeout` offsets | Seven tracks, plus WebAudio synthesis for every cue | Cues cost nothing to ship and fire on timeline frames rather than wall-clock. The real files are music: one for the hall and one for each of the six. |
+| 59 MB over 192 requests | ~500 KB, plus ~12 MB of music that streams | One key visual instead of 133 PNGs and 48 Spine skeletons. No track is fetched until a step before it is wanted, so none of it blocks anything. |
 
 **Theme is locked to dark.** The stage is a full-bleed night-aurora key visual.
 There is no light variant of the artwork, and inverting the chrome around it

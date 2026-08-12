@@ -4,9 +4,18 @@ import type { CueName } from "./types";
  * Sound.
  *
  * Two things live here. Short transition cues, synthesised so they cost nothing
- * to ship, and one real track that carries the entrance.
+ * to ship, and a set of real tracks: one for the hall and one for each of the
+ * six, swapped as the audience walks.
  *
- * Everything is routed through one bus, so the top bar's mute reaches all of it.
+ * The signal path has one knob per job, which is the only reason a crossfade
+ * and a duck and the entrance sweep can all be in flight without fighting:
+ *
+ *     <audio> -> source -> trackGain -> musicLowpass -> musicBus -> bus -> limiter
+ *                          ~~~~~~~~~     ~~~~~~~~~~~~   ~~~~~~~~    ~~~
+ *                          crossfade     the door       music       mute
+ *                          only          and the duck   level       reaches all
+ *
+ * Cues bypass the music chain and join at `bus`, so they always sit on top.
  * Nothing plays before a click: the entrance is the gesture that unlocks the
  * audio context, which is both the browser's rule and the polite behaviour.
  */
@@ -27,13 +36,20 @@ let enabled = true;
  */
 let armed = false;
 
-/* The entrance track, streamed rather than decoded whole. It is 4.5 MB, which
-   is nine times the rest of the page, and `<audio>` starts playing while the
-   rest is still arriving. Routing it through WebAudio is what makes the filter
-   sweep possible. */
-let el: HTMLAudioElement | null = null;
-let trackGain: GainNode | null = null;
-let lowpass: BiquadFilterNode | null = null;
+/* Tracks are streamed rather than decoded whole. Together they are twelve
+   megabytes, twenty times the rest of the page, and an `<audio>` element starts
+   playing while the rest is still arriving. Routing them through WebAudio is
+   what makes the filter sweep and the crossfades possible.
+
+   One entry per file, created on first `prime` and kept: a MediaElementSource
+   can only be built once per element, so the cache is a requirement rather than
+   an optimisation. */
+type Track = { el: HTMLAudioElement; gain: GainNode; wired: boolean };
+const tracks = new Map<string, Track>();
+let playing: string | null = null;
+
+let musicLowpass: BiquadFilterNode | null = null;
+let musicBus: GainNode | null = null;
 
 const TRACK_LEVEL = 0.62;
 /* Muffled enough to read as "behind the door", not so muffled it disappears. */
@@ -162,6 +178,114 @@ const voices: Record<CueName, (ac: AudioContext, target: GainNode) => void> = {
 };
 
 /* ---------------------------------------------------------------------------
+   The music chain.
+   ------------------------------------------------------------------------- */
+
+/** The shared half of the chain: the door, and the music level under the cues. */
+function music(ac: AudioContext): GainNode | null {
+  if (!bus) return null;
+  if (!musicLowpass) {
+    musicLowpass = ac.createBiquadFilter();
+    musicLowpass.type = "lowpass";
+    musicLowpass.frequency.value = CLOSED_HZ;
+    musicLowpass.Q.value = 0.7;
+
+    musicBus = ac.createGain();
+    musicBus.gain.value = 0.0001;
+
+    musicLowpass.connect(musicBus).connect(bus);
+  }
+  return musicBus;
+}
+
+function track(src: string): Track | null {
+  let t = tracks.get(src);
+  if (!t) {
+    if (typeof window === "undefined") return null;
+    const el = new Audio(src);
+    el.loop = true;
+    el.preload = "auto";
+    el.load();
+    t = { el, gain: null as unknown as GainNode, wired: false };
+    tracks.set(src, t);
+  }
+
+  /* Wiring needs a context, which needs a gesture, so it happens on first play
+     rather than on prime. Priming before the click is still worth doing: the
+     bytes are the slow part and they do not need permission. */
+  const ac = ctx;
+  if (ac && !t.wired) {
+    t.gain = ac.createGain();
+    t.gain.gain.value = 0.0001;
+    const out = music(ac);
+    if (!out || !musicLowpass) return t;
+    ac.createMediaElementSource(t.el).connect(t.gain).connect(musicLowpass);
+    t.wired = true;
+  }
+  return t;
+}
+
+/**
+ * Bring a track up, and take whatever was playing down.
+ *
+ * `out` and `hold` and `into` are the shape of the swap, in seconds. The
+ * outgoing track leaves over `out`; the incoming one arrives over `into`,
+ * starting `hold` after the call. The door closes and reopens across the whole
+ * span, so the swap reads as one gesture rather than two faders.
+ */
+function fadeTo(
+  ac: AudioContext,
+  src: string,
+  { out, hold, into }: { out: number; hold: number; into: number },
+) {
+  const now = ac.currentTime;
+  const t = track(src);
+  if (!t || !t.wired || !musicLowpass) return;
+
+  const leaving = playing && playing !== src ? tracks.get(playing) : null;
+  if (leaving?.wired) {
+    leaving.gain.gain.cancelScheduledValues(now);
+    leaving.gain.gain.setValueAtTime(Math.max(leaving.gain.gain.value, 0.0001), now);
+    leaving.gain.gain.exponentialRampToValueAtTime(0.0001, now + out);
+    /* Stopped once it is inaudible, and rewound. Each of the six gets their
+       theme from the top every time they are introduced, which is the whole
+       reason they have one. */
+    const el = leaving.el;
+    window.setTimeout(
+      () => {
+        el.pause();
+        el.currentTime = 0;
+      },
+      (out + 0.08) * 1000,
+    );
+  }
+
+  /* Through the middle the door half closes, so the two tracks are never both
+     wide open at once. This is the rack focus: the frame goes soft at frame 26
+     of the move and resolves by frame 84, and the music does the same. */
+  musicLowpass.frequency.cancelScheduledValues(now);
+  musicLowpass.frequency.setValueAtTime(Math.max(musicLowpass.frequency.value, 40), now);
+  musicLowpass.frequency.exponentialRampToValueAtTime(760, now + hold);
+  musicLowpass.frequency.exponentialRampToValueAtTime(OPEN_HZ, now + hold + into);
+
+  /* Swapping to whatever is already playing is a real case: the back arrow
+     returns to the hall from the hall. Starting that from silence would punch a
+     hole in a track nobody asked to interrupt, so it holds its level and lets
+     the door dip carry the transition on its own. */
+  const from = playing === src ? Math.max(t.gain.gain.value, 0.0001) : 0.0001;
+  t.gain.gain.cancelScheduledValues(now);
+  t.gain.gain.setValueAtTime(from, now);
+  t.gain.gain.setValueAtTime(from, now + hold);
+  t.gain.gain.exponentialRampToValueAtTime(1, now + hold + into);
+
+  if (playing !== src) {
+    t.el.currentTime = 0;
+    void t.el.play().catch(() => {});
+  }
+  playing = src;
+}
+
+/* ---------------------------------------------------------------------------
    The entrance.
 
    Between the click and the artwork there are 68 frames of choreography: the
@@ -283,14 +407,17 @@ export const audio = {
     voices[cue](ac, bus);
   },
 
-  /** Start buffering while the visitor is still reading the title. */
+  /**
+   * Start buffering, without needing a gesture.
+   *
+   * Fetching is the slow part and it does not need permission, so every track
+   * is primed a step before it is wanted: the hall behind the title beat, the
+   * first of the six while the index is being read, and each subsequent one
+   * while the previous person is on screen. About a megabyte of lead, taken
+   * during seconds nobody is waiting.
+   */
   prime(src: string) {
-    if (typeof window === "undefined" || el) return;
-    el = new Audio(src);
-    el.loop = true;
-    el.preload = "auto";
-    el.crossOrigin = "anonymous";
-    el.load();
+    track(src);
   },
 
   /**
@@ -299,31 +426,44 @@ export const audio = {
    * Called from the click, which is what lets it play at all: browsers gate
    * audio on a gesture, and this is the only gesture the page has had.
    */
-  enter() {
+  enter(src: string) {
     armed = true;
     const ac = ensure();
-    if (!ac || !bus || !el) return;
+    if (!ac || !bus) return;
+    const out = music(ac);
+    const t = track(src);
+    if (!out || !t?.wired || !musicLowpass) return;
 
-    if (!trackGain) {
-      lowpass = ac.createBiquadFilter();
-      lowpass.type = "lowpass";
-      lowpass.frequency.value = CLOSED_HZ;
-      lowpass.Q.value = 0.7;
+    musicLowpass.frequency.cancelScheduledValues(ac.currentTime);
+    musicLowpass.frequency.setValueAtTime(CLOSED_HZ, ac.currentTime);
 
-      trackGain = ac.createGain();
-      trackGain.gain.value = 0.0001;
+    t.gain.gain.cancelScheduledValues(ac.currentTime);
+    t.gain.gain.setValueAtTime(1, ac.currentTime);
 
-      ac.createMediaElementSource(el).connect(lowpass).connect(trackGain).connect(bus);
-    }
+    out.gain.cancelScheduledValues(ac.currentTime);
+    out.gain.setValueAtTime(0.0001, ac.currentTime);
+    out.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 0.5, ac.currentTime + 0.9);
 
-    lowpass!.frequency.cancelScheduledValues(ac.currentTime);
-    lowpass!.frequency.setValueAtTime(CLOSED_HZ, ac.currentTime);
-    trackGain.gain.cancelScheduledValues(ac.currentTime);
-    trackGain.gain.setValueAtTime(0.0001, ac.currentTime);
-    trackGain.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 0.5, ac.currentTime + 0.9);
+    t.el.currentTime = 0;
+    void t.el.play().catch(() => {});
+    playing = src;
+  },
 
-    el.currentTime = 0;
-    void el.play().catch(() => {});
+  /**
+   * Change whose theme is playing.
+   *
+   * The six have a track each, and the walk between them is a rack focus: the
+   * frame goes soft at frame 26 of the hundred frame move and resolves by frame
+   * 84. The music is written to those same frames, so the outgoing theme leaves
+   * into the blur and the incoming one arrives as the picture comes back. It is
+   * one gesture, not two faders.
+   */
+  swap(src: string, shape: { out: number; hold: number; into: number }) {
+    if (!armed) return;
+    const ac = ensure();
+    if (!ac) return;
+    music(ac);
+    fadeTo(ac, src, shape);
   },
 
   /**
@@ -341,11 +481,11 @@ export const audio = {
 
     riser(ac, bus, seconds);
 
-    /* Take the track down with everything else. A hole with the music still
+    /* Take the music down with everything else. A hole with the track still
        playing through it is not a hole. */
-    if (trackGain) {
+    if (musicBus) {
       const at = ac.currentTime + seconds - HOLE;
-      trackGain.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 0.1, at);
+      musicBus.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 0.1, at);
     }
   },
 
@@ -355,45 +495,22 @@ export const audio = {
    */
   open(seconds = 1.6) {
     const ac = ensure();
-    if (!ac || !bus || !trackGain || !lowpass) return;
+    if (!ac || !bus || !musicBus || !musicLowpass) return;
     const now = ac.currentTime;
 
     impact(ac, bus);
 
-    lowpass.frequency.cancelScheduledValues(now);
-    lowpass.frequency.setValueAtTime(lowpass.frequency.value, now);
-    lowpass.frequency.exponentialRampToValueAtTime(OPEN_HZ, now + seconds);
+    musicLowpass.frequency.cancelScheduledValues(now);
+    musicLowpass.frequency.setValueAtTime(musicLowpass.frequency.value, now);
+    musicLowpass.frequency.exponentialRampToValueAtTime(OPEN_HZ, now + seconds);
 
     /* Overshoot, then settle. Arriving straight at the running level sounds
        like a fade that finished; going past it and easing back sounds like
        something opened. */
-    trackGain.gain.cancelScheduledValues(now);
-    trackGain.gain.setValueAtTime(Math.max(trackGain.gain.value, 0.0001), now);
-    trackGain.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 1.18, now + seconds * 0.4);
-    trackGain.gain.exponentialRampToValueAtTime(TRACK_LEVEL, now + seconds);
+    musicBus.gain.cancelScheduledValues(now);
+    musicBus.gain.setValueAtTime(Math.max(musicBus.gain.value, 0.0001), now);
+    musicBus.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 1.18, now + seconds * 0.4);
+    musicBus.gain.exponentialRampToValueAtTime(TRACK_LEVEL, now + seconds);
   },
 
-  /**
-   * A dip under a wipe, recovering by the time the next scene has landed.
-   *
-   * Every transition after the entrance passes through the same speed-line cut.
-   * Ducking the track under it costs nothing and stops the wipe sounding like
-   * it happened on top of the music instead of to it.
-   */
-  duck(seconds: number) {
-    const ac = ensure();
-    if (!ac || !trackGain || !lowpass) return;
-    const now = ac.currentTime;
-    const down = Math.min(0.16, seconds * 0.2);
-
-    lowpass.frequency.cancelScheduledValues(now);
-    lowpass.frequency.setValueAtTime(lowpass.frequency.value, now);
-    lowpass.frequency.exponentialRampToValueAtTime(CLOSED_HZ * 2.6, now + down);
-    lowpass.frequency.exponentialRampToValueAtTime(OPEN_HZ, now + seconds);
-
-    trackGain.gain.cancelScheduledValues(now);
-    trackGain.gain.setValueAtTime(Math.max(trackGain.gain.value, 0.0001), now);
-    trackGain.gain.exponentialRampToValueAtTime(TRACK_LEVEL * 0.4, now + down);
-    trackGain.gain.exponentialRampToValueAtTime(TRACK_LEVEL, now + seconds);
-  },
 };
